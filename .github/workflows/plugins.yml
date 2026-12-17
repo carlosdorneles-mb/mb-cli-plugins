@@ -1,0 +1,68 @@
+name: plugins
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0            # history and tags: validate compares with the last tag
+      - uses: actions/setup-go@v5   # install-mb.sh builds mb from source
+        with:
+          go-version: '1.26'
+      - name: Install mb
+        env:
+          GH_TOKEN: ${{ secrets.MB_CLI_READ_TOKEN }}   # read access to the private mb repository
+          MB_CLI_REF: ${{ vars.MB_CLI_REF }}           # mb tag to build
+        run: ./.github/install-mb.sh
+      - run: mb plugins validate --marketplace .
+
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write               # push tags
+    concurrency: plugins-release    # two merges in a row do not race for the same tag
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - name: Install mb
+        env:
+          GH_TOKEN: ${{ secrets.MB_CLI_READ_TOKEN }}
+          MB_CLI_REF: ${{ vars.MB_CLI_REF }}
+        run: ./.github/install-mb.sh
+      - name: Validate
+        run: mb plugins validate --marketplace .
+      - name: Release new versions
+        run: |
+          set -euo pipefail
+          git config user.name "mb-plugins-ci"
+          git config user.email "mb-plugins-ci@users.noreply.github.com"
+          base=$(git rev-parse HEAD)
+          mapfile -t releases < <(mb plugins validate --marketplace . --print-tags)
+          for line in "${releases[@]}"; do
+            tag=${line%%$'\t'*}
+            dir=${line#*$'\t'}
+            git checkout --quiet --detach "$base"
+            if [ -f "$dir/Makefile" ]; then
+              make -C "$dir" release
+              mb plugins validate --release "$dir"
+              git add --force "$dir/bin"          # bin/ is in the plugin .gitignore on main
+              git commit --quiet -m "release: $tag"
+            fi
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
+            echo "published $tag"
+          done

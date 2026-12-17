@@ -1,0 +1,15 @@
+# Never ignore bin/ here: sh, Python and Node.js plugins commit their entry point in it.
+# Go plugins ignore their compiled bin/ in their own .gitignore.
+
+# Python plugins
+__pycache__/
+*.pyc
+.venv/
+
+# Node.js plugins
+node_modules/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
