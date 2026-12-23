@@ -11,19 +11,19 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
     mb software list [--all] [--kind <tipo>] [--installed | --missing | --outdated] [--filter | --json]
     mb software info [software]
     mb software installed
-    mb software install [software] [--version <versão>]
+    mb software install [software] [--version <versão>] [--yes]
     mb software update [software] [--force]
     mb software remove [software] [--yes]
 
 | Comando | O que faz |
 |---|---|
-| `list` | Mostra os softwares do catálogo que têm versão para esta máquina, e os já instalados: a versão recomendada para ela, a instalada e o estado (veja [Lista de softwares](#lista-de-softwares)). |
+| `list` (ou `ls`) | Mostra os softwares do catálogo que têm versão para esta máquina, e os já instalados: a versão recomendada para ela, a instalada e o estado (veja [Lista de softwares](#lista-de-softwares)). |
 | `info` | Mostra a descrição, o estado (o mesmo do `list`), a versão instalada, o site e as versões, com as notas `recommended`, `installed`, `revoked` ou o motivo de não servir para esta máquina. No fim, sugere o comando de instalar ou atualizar, quando couber. |
 | `installed` | Lista o que este plugin instalou, com versão, escopo, origem e notas: `pinned` (fixada), `revoked` (versão revogada), `version not in catalog` (a versão saiu do catálogo) e `not in catalog` (o software inteiro saiu). Funciona mesmo com o catálogo quebrado. |
-| `install` | Instala a versão recomendada. `--version` instala outra versão do catálogo e a **fixa**: `update` deixa de mexer nela (veja [Versão fixada (pin)](#versão-fixada-pin)). |
-| `update` | Atualiza um software, ou todos os instalados, para a versão recomendada. Sem `--force`, quem já está na versão fica como está. Versão revogada é trocada mesmo se estava fixada. |
+| `install` (ou `i`) | Instala a versão recomendada. `--version` instala outra versão do catálogo e a **fixa**: `update` deixa de mexer nela (veja [Versão fixada (pin)](#versão-fixada-pin)). Se já existe uma cópia instalada por fora, pergunta antes (veja [Cópia instalada por fora](#cópia-instalada-por-fora)). |
+| `update` (ou `up`) | Atualiza um software, ou todos os instalados, para a versão recomendada. Sem `--force`, quem já está na versão fica como está. Versão revogada é trocada mesmo se estava fixada. |
 | `update --force` | Baixa e reinstala mesmo na versão atual, e também atualiza software fixado, que deixa de ser fixado. |
-| `remove` | Desinstala. O `mb` pede confirmação (`--yes` pula). |
+| `remove` (ou `rm`) | Desinstala. O `mb` pede confirmação (`--yes` pula). |
 
 O `info`, o `install` e o `remove` sem nome abrem uma lista com busca para escolher: o `info` mostra os softwares do `list`, o `install` só os que ainda não estão instalados e o `remove` só os instalados (a confirmação do `mb` vem antes da escolha). <kbd>Esc</kbd> cancela e sai com `130`. Sem terminal ou com `--no-interactive`, a falta do nome é erro. O `update` sem nome continua atualizando todos.
 
@@ -91,6 +91,20 @@ Em terminal, `ok` sai em verde, `unavailable` em cinza e o que pede atenção em
 ```sh
 mb software list --outdated --json | mbkit json query -r '.[].name'
 ```
+
+## Cópia instalada por fora
+
+O plugin nunca altera nem remove o que foi instalado de outro jeito. Ao rodar `mb software install` num software que já está na máquina por fora:
+
+| Onde está a cópia | O que acontece |
+|---|---|
+| Flatpak, snap, `/usr/bin`, `/Applications`, `~/.nvm` | O `install` pergunta antes de baixar, porque ficariam duas cópias. `--yes` pula a pergunta. |
+| `~/.local/bin` ou `~/Applications` | O `install` para antes de baixar e pede para mover o que está lá. `--yes` não muda isso. |
+| Pacote `.deb` de um software com escopo `system` | Não pergunta: o `apt-get` atua sobre o mesmo pacote. |
+
+- Responder não sai com `1`, e <kbd>Esc</kbd> com `130`, sem instalar nada. Sem terminal ou com `--no-interactive`, é erro (`1`), a menos que tenha `--yes`.
+- Com duas cópias, cada uma é atualizada pela ferramenta que a instalou, e o `list` passa a mostrar só a do plugin. Se for um comando, vale a que vier primeiro no `PATH`.
+- Para trocar em vez de duplicar, remova antes a cópia antiga pela ferramenta que a instalou (`flatpak uninstall`, por exemplo).
 
 ## Versão fixada (pin)
 
@@ -300,5 +314,8 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
     make release              # catalog-check e os binários em bin/ (linux e darwin, amd64 e arm64)
 
 Os comandos do manifest rodam `run/<comando>.sh`, que executa `bin/software-<os>-<arch>`. O comando oculto `binary` lista esses binários nas chaves `<os>/<arch>` do `run`: é isso que diz ao `mb` que eles são gerados pelo CI, então ficam fora da regra de subir a versão e o `mb plugins validate --release` exige os quatro na tag. Não apague esse comando. O `bin/` fica no `.gitignore` e nunca vai para a `main`.
+
+- **Quem instala recebe o binário pronto.** A tag já traz os quatro binários, compilados pelo CI: a pessoa não compila nada nem precisa do Go. Só quem desenvolve compila, com `make link` ou `make build` na raiz, e apenas para a própria máquina.
+- **O catálogo não vai dentro do binário.** Os YAMLs ficam em `catalog/`, ao lado dele, e são lidos a cada execução. Com a pasta vinculada (`make link`), a mudança num YAML vale no comando seguinte, sem recompilar; só mudança no código Go pede `make build`. Para quem instalou, o catálogo novo chega com a versão nova do plugin.
 
 Teste de ponta a ponta sem tocar na sua pasta: aponte `HOME` (e `XDG_*`) para uma pasta temporária, rode `mb plugins marketplace link .` na raiz do repositório e use `mb software ...`.

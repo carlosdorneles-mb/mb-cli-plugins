@@ -13,6 +13,8 @@ import (
 var (
 	// ErrCanceled is the person leaving the question with Esc or Ctrl+C.
 	ErrCanceled = errors.New("canceled")
+	// ErrDeclined is the person answering no.
+	ErrDeclined = errors.New("declined")
 	// ErrNoTerminal means nobody can be asked.
 	ErrNoTerminal = errors.New("no terminal to ask in")
 )
@@ -20,6 +22,20 @@ var (
 // Filter asks for one of options with "mbkit ui filter", a list searched by
 // typing.
 func Filter(ctx context.Context, prompt string, options []string) (string, error) {
+	return ask(ctx, append([]string{"filter", prompt, "--"}, options...)...)
+}
+
+// Confirm asks a yes or no question; a no is ErrDeclined.
+func Confirm(ctx context.Context, prompt string) error {
+	_, err := ask(ctx, "confirm", "--", prompt)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return ErrDeclined
+	}
+	return err
+}
+
+func ask(ctx context.Context, args ...string) (string, error) {
 	// Checked here because the message mbkit prints without a terminal talks
 	// about its own --default flag, which means nothing to who ran the plugin.
 	if os.Getenv("MB_NO_INTERACTIVE") == "1" {
@@ -31,7 +47,7 @@ func Filter(ctx context.Context, prompt string, options []string) (string, error
 	}
 	tty.Close()
 
-	cmd := exec.CommandContext(ctx, "mbkit", append([]string{"ui", "filter", prompt, "--"}, options...)...)
+	cmd := exec.CommandContext(ctx, "mbkit", append([]string{"ui"}, args...)...)
 	cmd.Stdin, cmd.Stderr = os.Stdin, os.Stderr
 	// An interrupt lets mbkit give the terminal back; a kill would leave it raw.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }

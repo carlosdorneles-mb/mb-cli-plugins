@@ -5,12 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
+	"strings"
 
 	"software/internal/installer"
+	"software/internal/mbkit"
 )
 
 // Install installs one software. --version (MB_FLAG_VERSION) picks a version
-// and pins it.
+// and pins it. A copy from outside mb would stay next to the new one, so the
+// person confirms first, unless --yes (MB_FLAG_YES) is given.
 func Install(ctx context.Context, e Env, args []string) error {
 	var options []string
 	if len(args) == 0 {
@@ -25,12 +29,55 @@ func Install(ctx context.Context, e Env, args []string) error {
 		return err
 	}
 	version := e.Getenv("MB_FLAG_VERSION")
+	if e.Getenv("MB_FLAG_YES") != "1" {
+		if err := confirmSecondCopy(ctx, e, name, version); err != nil {
+			return err
+		}
+	}
 	res, err := e.Svc.Install(ctx, installer.Request{Name: name, Version: version, Pin: version != ""})
 	if err != nil {
 		return err
 	}
 	printResult(e.Out, res)
 	return nil
+}
+
+// confirmSecondCopy asks only when the install would really leave two copies.
+// What it cannot tell, such as an unknown name, is left for the install to
+// report.
+func confirmSecondCopy(ctx context.Context, e Env, name, version string) error {
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return err
+	}
+	sw, listed := e.Svc.Catalog[name]
+	if _, installed := st.Records[name]; installed || !listed {
+		return nil
+	}
+	if version == "" {
+		version, _ = sw.RecommendedFor(e.Svc.CurrentHost())
+	}
+	found := e.Svc.FoundOutside(ctx, sw, version, e.Getenv)
+	switch dir := filepath.Dir(found.Where); {
+	case found.Where == "":
+		return nil
+	case dir == e.Svc.Layout.Bin, dir == e.Svc.Layout.Apps:
+		// The install refuses to replace what is there and says so.
+		return nil
+	case sw.ScopeFor(version, e.Svc.CurrentPlatform()) == "system" && !strings.HasPrefix(found.Where, "flatpak "):
+		// apt works on the same package, so there is no second copy.
+		return nil
+	}
+	have := name
+	if found.Version != "" {
+		have += " " + found.Version
+	}
+	have += " is already installed outside mb (" + found.Where + ")"
+	err = e.Confirm(ctx, have+". Install another copy?")
+	if errors.Is(err, mbkit.ErrNoTerminal) {
+		return fmt.Errorf("%s; pass --yes to install another copy", have)
+	}
+	return err
 }
 
 // Update moves one software, or every installed one, to the recommended

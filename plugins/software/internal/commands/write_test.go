@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"software/internal/catalog"
+	"software/internal/mbkit"
 	"software/internal/store"
 )
 
@@ -244,5 +245,67 @@ func TestWriteCmds_WrongArgCount_IsUsageError(t *testing.T) {
 	}
 	if f.out.Len() != 0 {
 		t.Fatalf("stdout = %q", f.out.String())
+	}
+}
+
+func TestInstall_AsksBeforeASecondCopy(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name          string
+		inBin, yes    bool
+		answer        error
+		asks, install bool
+		want          string
+	}{
+		{name: "accepted", asks: true, install: true},
+		{name: "declined", answer: mbkit.ErrDeclined, asks: true, want: "declined"},
+		{name: "no terminal", answer: mbkit.ErrNoTerminal, asks: true, want: "pass --yes to install another copy"},
+		{name: "yes flag", yes: true, install: true},
+		{name: "in the folder of the links", inBin: true, want: "move it away first"},
+	} {
+		f := served(t, "1.0", "1.0")
+		where := filepath.Join(t.TempDir(), "tool")
+		if c.inBin {
+			where = filepath.Join(f.svc.Layout.Bin, "tool")
+		}
+		if err := os.MkdirAll(filepath.Dir(where), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(where, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f.svc.LookPath = func(string) (string, error) { return where, nil }
+		e, asked := f.env(), ""
+		if c.yes {
+			e = f.withEnv(map[string]string{"MB_FLAG_YES": "1"})
+		}
+		e.Confirm = func(_ context.Context, q string) error { asked = q; return c.answer }
+		err := Install(context.Background(), e, []string{"tool"})
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: err = %v, want %q", c.name, err, c.want)
+		}
+		question := "tool is already installed outside mb (" + where + "). Install another copy?"
+		if c.asks && asked != question || !c.asks && asked != "" {
+			t.Errorf("%s: asked %q", c.name, asked)
+		}
+		if _, installed := f.record(t); installed != c.install {
+			t.Errorf("%s: installed = %v, want %v", c.name, installed, c.install)
+		}
+	}
+}
+
+// apt works on the same package, so only a copy from elsewhere is a second one.
+func TestInstall_SystemPackageIsNotASecondCopy(t *testing.T) {
+	t.Parallel()
+	tool := sw("tool", "app", "system", "1", map[string]catalog.Version{"1": ver(plat)})
+	tool.Flatpak = "org.example.Tool"
+	f := newFixture(t, map[string]catalog.Software{"tool": tool})
+	for out, asks := range map[string]bool{"installed 0.9": false, "org.example.Tool\t0.9": true} {
+		f.runner.out = out
+		e, asked := f.env(), false
+		e.Confirm = func(context.Context, string) error { asked = true; return mbkit.ErrDeclined }
+		if err := confirmSecondCopy(context.Background(), e, "tool", ""); asked != asks || asks != (err != nil) {
+			t.Errorf("%q: asked = %v, err = %v", out, asked, err)
+		}
 	}
 }

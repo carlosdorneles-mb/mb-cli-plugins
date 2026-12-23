@@ -25,6 +25,8 @@ type Env struct {
 	Color, Links bool
 	// Choose asks the person to pick one option.
 	Choose func(ctx context.Context, prompt string, options []string) (string, error)
+	// Confirm asks a yes or no question; a no is mbkit.ErrDeclined.
+	Confirm func(ctx context.Context, prompt string) error
 }
 
 func sortedNames[V any](m map[string]V) []string {

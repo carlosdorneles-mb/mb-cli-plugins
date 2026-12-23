@@ -7,6 +7,7 @@ requires:
 commands:
   - name: list
     short: List the approved software
+    aliases: [ls]
     run: run/list.sh
     json: true
     flags:
@@ -40,6 +41,7 @@ commands:
     run: run/installed.sh
   - name: install
     short: Install a software
+    aliases: [i]
     run: run/install.sh
     args:
       - name: software
@@ -48,8 +50,12 @@ commands:
       - name: version
         type: string
         description: version to install and pin, so update leaves it alone
+      - name: yes
+        type: bool
+        description: install without asking when there is a copy from outside mb
   - name: update
     short: Update one software or all the installed ones
+    aliases: [up]
     run: run/update.sh
     args:
       - name: software
@@ -60,6 +66,7 @@ commands:
         description: reinstall even when up to date, and unpin pinned versions
   - name: remove
     short: Remove an installed software
+    aliases: [rm]
     destructive: true
     run: run/remove.sh
     args:
