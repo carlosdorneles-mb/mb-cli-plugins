@@ -1,0 +1,39 @@
+name: docker-engine
+description: Docker Engine, the daemon that runs containers without Docker Desktop (Linux only)
+homepage: https://docs.docker.com/engine/
+kind: cli
+scope: system
+# The package depends on both, and Ubuntu has neither.
+companions: [containerd, docker-cli]
+recommended: 29.10.2-1~ubuntu.26.04~resolute
+versions:
+  29.10.2-1~ubuntu.26.04~resolute:
+    source: url
+    os:
+      ubuntu: "26.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://download.docker.com/linux/ubuntu/dists/resolute/pool/stable/amd64/docker-ce_29.10.2-1~ubuntu.26.04~resolute_amd64.deb
+        sha256: 82328d5c5afa300948b5618985289ff1e4eb75649b5450f96c24cb5c1918961b
+        format: deb
+      linux/arm64:
+        url: https://download.docker.com/linux/ubuntu/dists/resolute/pool/stable/arm64/docker-ce_29.10.2-1~ubuntu.26.04~resolute_arm64.deb
+        sha256: 34db40081e0983a0d708c7e23114c46a5896c41c9bb234e42729b78ac67a715e
+        format: deb
+  29.10.2-1~ubuntu.24.04~noble:
+    source: url
+    os:
+      ubuntu: "24.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce_29.10.2-1~ubuntu.24.04~noble_amd64.deb
+        sha256: bb6a19b365f9ee2dd41f1498ae097c89b81bbaab32c0823567b9bd4e7ea15ace
+        format: deb
+      linux/arm64:
+        url: https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/arm64/docker-ce_29.10.2-1~ubuntu.24.04~noble_arm64.deb
+        sha256: 9ffdb2d53008fd799245327eb1be220986506b1c3ffb40e2bf94148c2bfe3d04
+        format: deb

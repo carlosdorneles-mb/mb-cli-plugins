@@ -3,6 +3,8 @@ description: Docker command-line client only (the docker command, without an eng
 homepage: https://docs.docker.com/reference/cli/docker/
 version_command: [docker, --version]
 kind: cli
+# docker-engine and docker-desktop bring it, so the lists show only those two.
+hidden: true
 # Ubuntu gets the official Docker package of its own release. For macOS Docker
 # publishes no hash of the standalone client, so it gets the brew formula.
 recommended: 29.10.2-1~ubuntu.26.04~resolute

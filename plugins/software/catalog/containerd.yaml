@@ -1,0 +1,38 @@
+name: containerd
+description: Container runtime that Docker Engine needs (the containerd.io package)
+homepage: https://containerd.io
+kind: cli
+scope: system
+hidden: true
+recommended: 2.4.3-1~ubuntu.26.04~resolute
+versions:
+  2.4.3-1~ubuntu.26.04~resolute:
+    source: url
+    os:
+      ubuntu: "26.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://download.docker.com/linux/ubuntu/dists/resolute/pool/stable/amd64/containerd.io_2.4.3-1~ubuntu.26.04~resolute_amd64.deb
+        sha256: 55be999058a5fa8b5864d46bdc3c8be91fc38aaa76daac97733b2cc85cb0bb4b
+        format: deb
+      linux/arm64:
+        url: https://download.docker.com/linux/ubuntu/dists/resolute/pool/stable/arm64/containerd.io_2.4.3-1~ubuntu.26.04~resolute_arm64.deb
+        sha256: 8b63e14fc1cd664f7c4ca4b966750b318ddc097ee4b24c2e619c49be0cd92c1c
+        format: deb
+  2.4.3-1~ubuntu.24.04~noble:
+    source: url
+    os:
+      ubuntu: "24.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/containerd.io_2.4.3-1~ubuntu.24.04~noble_amd64.deb
+        sha256: ae3acbe649ceb2bb957d4267a6bc685e40f601370d7aff06d82af340b57ab044
+        format: deb
+      linux/arm64:
+        url: https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/arm64/containerd.io_2.4.3-1~ubuntu.24.04~noble_arm64.deb
+        sha256: df45ce5175bd10447e7904750d4184a2e429dbb824f102b860db7b4bba2b50d1
+        format: deb
