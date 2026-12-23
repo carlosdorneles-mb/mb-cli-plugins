@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -639,12 +640,133 @@ func TestValidateAll_Companions(t *testing.T) {
 		"has companions of its own": {"c"},
 	} {
 		cat := map[string]Software{
-			"a": {Name: "a", Companions: companions},
+			"a": {Name: "a", Extras: Extras{Companions: companions}},
 			"b": {Name: "b"},
-			"c": {Name: "c", Companions: []string{"b"}},
+			"c": {Name: "c", Extras: Extras{Companions: []string{"b"}}},
 		}
 		if err := errors.Join(ValidateAll(cat)...); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v: err = %v, want %q", companions, err, want)
+		}
+	}
+}
+
+func TestValidateAll_Setup(t *testing.T) {
+	t.Parallel()
+	bin := func(name, scope string) Software {
+		return Software{Name: name, Scope: scope, Versions: map[string]Version{"1": {Artifacts: map[Platform]Artifact{"linux/amd64": {}, "darwin/arm64": {}}}}}
+	}
+	run := func(os string, args ...string) []Step { return []Step{{Run: args, Description: "x", OS: os}} }
+	for _, c := range []struct {
+		name  string
+		setup Setup
+		want  string
+	}{
+		{"own command", Setup{AfterInstall: run("", "a", "init")}, ""},
+		{"companion before install", Setup{BeforeInstall: run("", "b", "init")}, ""},
+		{"full path of a system package", Setup{AfterInstall: run("macos", "/opt/b/bin/b", "init")}, ""},
+		{"full path without os", Setup{AfterInstall: run("", "/opt/b/bin/b")}, "needs os"},
+		{"full path of a user software", Setup{AfterInstall: run("linux", "/opt/a")}, "not a command it may run"},
+		{"another program", Setup{AfterInstall: run("", "sh", "-c", "x")}, "not a command it may run (a, b)"},
+		{"own command before it exists", Setup{BeforeInstall: run("", "a")}, "not a command it may run (b)"},
+		{"own command after it is gone", Setup{AfterRemove: run("", "a")}, "not a command it may run (b)"},
+		{"unknown os", Setup{AfterInstall: run("ubuntu", "a")}, "os must be linux or macos"},
+		{"no description", Setup{AfterInstall: []Step{{Run: []string{"a"}}}}, "needs a description"},
+		{"no run", Setup{AfterInstall: []Step{{Description: "x"}}}, "needs run"},
+	} {
+		a, b := bin("a", "user"), bin("b", "system")
+		a.Companions, a.Setup = []string{"b"}, &c.setup
+		got := ""
+		if err := errors.Join(validateExtras(map[string]Software{"a": a, "b": b}, a)...); err != nil {
+			got = err.Error()
+		}
+		if c.want == "" && got != "" || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestExtras_TheMostSpecificReplaces(t *testing.T) {
+	t.Parallel()
+	const entry = `name: a
+kind: cli
+recommended: "2"
+companions: [b]
+setup:
+  after_install:
+    - run: [a, all]
+      description: x
+versions:
+  "1":
+    companions: [c]
+  "2":
+    artifacts:
+      linux/amd64: {bin: [a]}
+      darwin/arm64:
+        bin: [a]
+        companions: []
+        setup:
+          before_install:
+            - run: [b, mac]
+              description: x
+`
+	cat, err := Load(fstest.MapFS{"a.yaml": {Data: []byte(entry)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := cat["a"]
+	for _, c := range []struct {
+		version string
+		plat    Platform
+		want    []string
+	}{
+		{"2", "linux/amd64", []string{"b"}},
+		{"2", "darwin/arm64", []string{}},
+		{"1", "linux/amd64", []string{"c"}},
+		{"gone", "linux/amd64", []string{"b"}},
+	} {
+		if got := a.CompanionsFor(c.version, c.plat); !slices.Equal(got, c.want) {
+			t.Errorf("%s %s: companions = %v, want %v", c.version, c.plat, got, c.want)
+		}
+	}
+	if s := a.SetupFor("2", "darwin/arm64"); len(s.AfterInstall) != 0 || len(s.BeforeInstall) != 1 {
+		t.Errorf("setup = %+v", s)
+	}
+	// The setup of the artifact counts on a companion that it turned off.
+	cat["b"], cat["c"] = Software{Name: "b"}, Software{Name: "c"}
+	got := errors.Join(validateExtras(cat, a)...)
+	if want := "a: version 2: artifact darwin/arm64: setup before_install: \"b\" cannot run"; got == nil || !strings.HasPrefix(got.Error(), want) {
+		t.Errorf("err = %v, want %q", got, want)
+	}
+}
+
+func TestValidate_VerifyFitsTheDownload(t *testing.T) {
+	t.Parallel()
+	dpkg, plist := &Verify{Type: "dpkg"}, &Verify{Type: "plist"}
+	for _, c := range []struct {
+		name           string
+		version, linux *Verify
+		mac            *Verify
+		want           string
+	}{
+		{name: "one per artifact", linux: dpkg, mac: plist},
+		{name: "artifact replaces the version's", version: dpkg, mac: plist},
+		{name: "version's does not fit one of them", version: dpkg, want: "artifact darwin/arm64: verify dpkg does not fit"},
+		{name: "command that is not a bin", linux: &Verify{Type: "command", Bin: "other"}, want: "artifact linux/amd64: verify command does not fit"},
+		{name: "unknown type", linux: &Verify{Type: "x"}, want: `artifact linux/amd64: unknown verify type "x"`},
+	} {
+		sum := strings.Repeat("a", 64)
+		s := Software{Name: "a", Kind: "app", Recommended: "1", Versions: map[string]Version{"1": {
+			Source: "github", Verify: c.version, Artifacts: map[Platform]Artifact{
+				"linux/amd64":  {URL: "https://x/a", SHA256: sum, Format: "deb", Bin: []string{"opt/a"}, Verify: c.linux},
+				"darwin/arm64": {URL: "https://x/a", SHA256: sum, Format: "dmg", App: "A", Verify: c.mac},
+			},
+		}}}
+		got := ""
+		if err := errors.Join(Validate(s)...); err != nil {
+			got = err.Error()
+		}
+		if c.want == "" && got != "" || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"software/internal/catalog"
-	"software/internal/installer"
 	"software/internal/mbkit"
 	"software/internal/store"
 )
@@ -22,9 +21,10 @@ type companion struct {
 // absent is one that could be installed here and is not, by anyone.
 func (c companion) absent() bool { return c.by == "" && c.status != "unavailable" }
 
-func companionsOf(ctx context.Context, e Env, st store.State, sw catalog.Software) []companion {
+// companionsOf looks at the companions of version.
+func companionsOf(ctx context.Context, e Env, st store.State, sw catalog.Software, version string) []companion {
 	var found []companion
-	for _, name := range sw.Companions {
+	for _, name := range sw.CompanionsFor(version, e.Svc.CurrentPlatform()) {
 		if c, ok := e.Svc.Catalog[name]; ok {
 			found = append(found, companion{name, ownState(ctx, e, st, c)})
 		}
@@ -42,30 +42,38 @@ func absentNames(companions []companion) []string {
 	return names
 }
 
-// companionTo lists the catalog entries that declare name as a companion.
-func companionTo(e Env, name string) []string {
+// versionHere is the version of sw that counts on this machine: the installed
+// one or, without it, the one an install would bring.
+func versionHere(e Env, st store.State, sw catalog.Software) string {
+	if rec, ok := st.Records[sw.Name]; ok {
+		return rec.Version
+	}
+	version, _ := sw.RecommendedFor(e.Svc.CurrentHost())
+	return version
+}
+
+// companionTo lists the catalog entries that have name as a companion here.
+func companionTo(e Env, st store.State, name string) []string {
 	var mains []string
 	for _, n := range sortedNames(e.Svc.Catalog) {
-		if slices.Contains(e.Svc.Catalog[n].Companions, name) {
+		sw := e.Svc.Catalog[n]
+		if slices.Contains(sw.CompanionsFor(versionHere(e, st, sw), e.Svc.CurrentPlatform()), name) {
 			mains = append(mains, n)
 		}
 	}
 	return mains
 }
 
-// companionsToInstall returns the absent companions of name the person wants.
+// companionsToInstall returns the absent companions of version the person wants.
 // --with-companions takes them all; without it and without anyone to ask, or
 // with --yes, none is installed and a warning names them.
-func companionsToInstall(ctx context.Context, e Env, name string) ([]string, error) {
+func companionsToInstall(ctx context.Context, e Env, name, version string) ([]string, error) {
 	sw := e.Svc.Catalog[name]
-	if len(sw.Companions) == 0 {
-		return nil, nil
-	}
 	st, err := e.Svc.Layout.LoadState()
 	if err != nil {
 		return nil, err
 	}
-	absent := absentNames(companionsOf(ctx, e, st, sw))
+	absent := absentNames(companionsOf(ctx, e, st, sw, version))
 	if len(absent) == 0 || e.Getenv("MB_FLAG_WITH_COMPANIONS") == "1" {
 		return absent, nil
 	}
@@ -93,24 +101,6 @@ func warnAbsent(e Env, name string, absent []string) {
 	}
 }
 
-// installCompanions tries every one: a failure in one is no reason to go
-// without the others.
-func installCompanions(ctx context.Context, e Env, names []string) error {
-	var errs []error
-	for _, n := range names {
-		res, err := e.Svc.Install(ctx, installer.Request{Name: n, Companion: true})
-		if err != nil {
-			errs = append(errs, fmt.Errorf("companion %s: %w", n, err))
-			if ctx.Err() != nil {
-				break
-			}
-			continue
-		}
-		printResult(e.Out, res)
-	}
-	return errors.Join(errs...)
-}
-
 // companionsToRemove returns the companions that came along with name, that no
 // other software of this plugin needs, and that the person wants gone too.
 // --with-companions takes them all, and --yes alone keeps them, so a script
@@ -124,9 +114,9 @@ func companionsToRemove(ctx context.Context, e Env, name string) ([]string, erro
 		return nil, nil
 	}
 	var names []string
-	for _, c := range e.Svc.Catalog[name].Companions {
+	for _, c := range e.Svc.Catalog[name].CompanionsFor(st.Records[name].Version, e.Svc.CurrentPlatform()) {
 		rec, installed := st.Records[c]
-		needed := slices.ContainsFunc(companionTo(e, c), func(main string) bool {
+		needed := slices.ContainsFunc(companionTo(e, st, c), func(main string) bool {
 			_, ok := st.Records[main]
 			return ok && main != name
 		})

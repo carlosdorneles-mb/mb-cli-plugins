@@ -34,7 +34,7 @@ func TestInstall_FollowsTheSystemRelease(t *testing.T) {
 	}
 	// The same install follows the machine after a system upgrade.
 	f.svc.OSVersion = "24.04"
-	got, err := f.svc.Update(context.Background(), "tool", false)
+	got, err := f.svc.Update(context.Background(), "tool", false, UpdateHooks{})
 	if err != nil || len(got) != 1 || got[0].Version != "2.0.0" || !got[0].Changed {
 		t.Fatalf("update = %+v, %v; want 2.0.0", got, err)
 	}
@@ -48,7 +48,7 @@ func TestUpdate_NoVersionForThisMachine_Skips(t *testing.T) {
 	f.limitUbuntu("1.0.0", ">=24.04")
 	f.svc.OS, f.svc.OSVersion = "ubuntu", "22.04"
 
-	got, err := f.svc.Update(context.Background(), "", false)
+	got, err := f.svc.Update(context.Background(), "", false, UpdateHooks{})
 	if err != nil || len(got) != 1 || !got[0].Skipped || got[0].Reason != "no version for this machine" {
 		t.Fatalf("update = %+v, %v; want a skip", got, err)
 	}

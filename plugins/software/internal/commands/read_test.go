@@ -36,6 +36,8 @@ type fixture struct {
 	runner *fakeRunner
 	out    bytes.Buffer
 	errb   bytes.Buffer
+
+	runSetup func(context.Context, string, []string) error
 }
 
 func ver(artifacts ...catalog.Platform) catalog.Version {
@@ -76,7 +78,7 @@ func newFixture(t *testing.T, cat map[string]catalog.Software, recs ...store.Rec
 }
 
 func (f *fixture) env() Env {
-	return Env{Svc: f.svc, Out: &f.out, Err: &f.errb, Getenv: func(string) string { return "" }}
+	return Env{Svc: f.svc, Out: &f.out, Err: &f.errb, Getenv: func(string) string { return "" }, RunSetup: f.runSetup}
 }
 
 func sw(name, kind, scope, rec string, versions map[string]catalog.Version) catalog.Software {

@@ -28,6 +28,8 @@ type Env struct {
 	Choose func(ctx context.Context, prompt string, options []string) (string, error)
 	// Confirm asks a yes or no question; a no is mbkit.ErrDeclined.
 	Confirm func(ctx context.Context, prompt string) error
+	// RunSetup runs a setup command in the person's terminal.
+	RunSetup func(ctx context.Context, program string, args []string) error
 }
 
 func sortedNames[V any](m map[string]V) []string {
@@ -131,7 +133,7 @@ func (s state) outdated() bool {
 
 func currentState(ctx context.Context, e Env, st store.State, sw catalog.Software) state {
 	s := ownState(ctx, e, st, sw)
-	s.companions = companionsOf(ctx, e, st, sw)
+	s.companions = companionsOf(ctx, e, st, sw, versionHere(e, st, sw))
 	return s
 }
 

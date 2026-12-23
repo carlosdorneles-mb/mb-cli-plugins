@@ -4,14 +4,17 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/url"
 	"path"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -46,6 +49,10 @@ type Artifact struct {
 	// Recommended makes this version the recommended one on this platform, in
 	// place of the software's. At most one version per platform sets it.
 	Recommended bool `yaml:"recommended"`
+	// Verify replaces the version's, for a version that is a different kind of
+	// download on each system.
+	Verify *Verify `yaml:"verify"`
+	Extras `yaml:",inline"`
 }
 
 // Verify describes the post-install check.
@@ -73,6 +80,7 @@ type Version struct {
 	OS        map[string]string     `yaml:"os"`
 	Verify    *Verify               `yaml:"verify"`
 	Artifacts map[Platform]Artifact `yaml:"artifacts"`
+	Extras    `yaml:",inline"`
 }
 
 // Software is one catalog entry.
@@ -85,9 +93,6 @@ type Software struct {
 	VersionCommand []string `yaml:"version_command"`
 	// Flatpak is the application ID, only to notice a copy installed by it.
 	Flatpak string `yaml:"flatpak"`
-	// Companions names other catalog entries that this one works with, offered
-	// on install and followed by update and remove. They have none of their own.
-	Companions []string `yaml:"companions"`
 	// Hidden keeps it out of the lists until it is installed; every command
 	// still takes its name.
 	Hidden      bool               `yaml:"hidden"`
@@ -95,6 +100,7 @@ type Software struct {
 	Scope       string             `yaml:"scope"`
 	Recommended string             `yaml:"recommended"`
 	Versions    map[string]Version `yaml:"versions"`
+	Extras      `yaml:",inline"`
 }
 
 var (
@@ -168,30 +174,10 @@ var (
 // ValidateAll returns every problem of the catalog, each entry on its own and
 // the companions between them.
 func ValidateAll(cat map[string]Software) []error {
-	names := make([]string, 0, len(cat))
-	for n := range cat {
-		names = append(names, n)
-	}
-	sort.Strings(names)
 	var errs []error
-	for _, n := range names {
+	for _, n := range sortedKeys(cat) {
 		errs = append(errs, Validate(cat[n])...)
-		seen := map[string]bool{}
-		for _, c := range cat[n].Companions {
-			other, ok := cat[c]
-			switch {
-			case c == n:
-				errs = append(errs, fmt.Errorf("%s: a software cannot be its own companion", n))
-			case seen[c]:
-				errs = append(errs, fmt.Errorf("%s: companion %q is repeated", n, c))
-			case !ok:
-				errs = append(errs, fmt.Errorf("%s: companion %q is not in the catalog", n, c))
-			case len(other.Companions) != 0:
-				// One level only, so install and remove never walk a chain.
-				errs = append(errs, fmt.Errorf("%s: companion %q has companions of its own", n, c))
-			}
-			seen[c] = true
-		}
+		errs = append(errs, validateExtras(cat, cat[n])...)
 	}
 	return errs
 }
@@ -332,19 +318,7 @@ func validateVersion(s Software, scope string, v Version) []error {
 		add("init requires kind cli, source github or url, and scope user")
 	}
 
-	if v.Verify != nil {
-		if !verifyTypes[v.Verify.Type] {
-			add("unknown verify type %q", v.Verify.Type)
-		}
-		if v.Verify.Type == "command" && v.Verify.Bin == "" {
-			add("verify type command requires bin")
-		}
-		// The installer runs this path from the version folder, so it must stay
-		// inside it, as an artifact bin must.
-		if v.Verify.Bin != "" && !validRelPath(v.Verify.Bin) {
-			add("verify bin %q is not a valid relative path", v.Verify.Bin)
-		}
-	}
+	checkVerify(add, v.Verify)
 
 	if sourceNeedsArtifacts[v.Source] {
 		if len(v.Artifacts) == 0 {
@@ -376,6 +350,10 @@ func validateVersion(s Software, scope string, v Version) []error {
 			checkSHA256(add, "artifact "+p+": sha256", a.SHA256)
 			for _, e := range checkBins(a.Bin) {
 				add("artifact %s: %s", p, e)
+			}
+			checkVerify(func(format string, x ...any) { add("artifact "+p+": "+format, x...) }, a.Verify)
+			if why := s.verifyMisfit(v.VerifyFor(a), a); why != "" {
+				add("artifact %s: %s", p, why)
 			}
 			switch {
 			case a.Format == "binary" && len(a.Bin) != 1:
@@ -428,13 +406,46 @@ func validateVersion(s Software, scope string, v Version) []error {
 	return errs
 }
 
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
+func sortedKeys[K cmp.Ordered, V any](m map[K]V) []K { return slices.Sorted(maps.Keys(m)) }
+
+func checkVerify(add func(string, ...any), v *Verify) {
+	if v == nil {
+		return
 	}
-	sort.Strings(keys)
-	return keys
+	if !verifyTypes[v.Type] {
+		add("unknown verify type %q", v.Type)
+	}
+	if v.Type == "command" && v.Bin == "" {
+		add("verify type command requires bin")
+	}
+	// The installer runs this path from the version folder, so it must stay
+	// inside it, as an artifact bin must.
+	if v.Bin != "" && !validRelPath(v.Bin) {
+		add("verify bin %q is not a valid relative path", v.Bin)
+	}
+}
+
+// verifyMisfit says why v cannot check a, which the install would only find
+// out on the person's machine.
+func (s Software) verifyMisfit(v *Verify, a Artifact) string {
+	if v == nil {
+		return ""
+	}
+	fits := true
+	switch v.Type {
+	case "dpkg":
+		fits = a.Format == "deb"
+	case "plist":
+		fits = a.App != ""
+	case "command":
+		fits = s.artifactScope(a) == "user" && slices.ContainsFunc(a.Bin, func(b string) bool { return v.Bin == b || v.Bin == path.Base(b) })
+	case "brew":
+		fits = false
+	}
+	if fits {
+		return ""
+	}
+	return fmt.Sprintf("verify %s does not fit this download; give the artifact its own verify", v.Type)
 }
 
 // checkSHA256 accepts an empty value (the caller decides whether one is
@@ -523,6 +534,14 @@ func (s Software) artifactScope(a Artifact) string {
 		return s.Scope
 	}
 	return "user"
+}
+
+// VerifyFor returns the check of a: its own or, without one, the version's.
+func (v Version) VerifyFor(a Artifact) *Verify {
+	if a.Verify != nil {
+		return a.Verify
+	}
+	return v.Verify
 }
 
 // ArtifactFor returns the artifact for platform p, if the version has one.

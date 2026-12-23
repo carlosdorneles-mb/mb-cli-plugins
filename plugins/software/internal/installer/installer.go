@@ -317,6 +317,7 @@ func finishPlan(name, version string, ver catalog.Version, art catalog.Artifact)
 	if err != nil {
 		return plan{}, fmt.Errorf("%s %s: %w", name, version, err)
 	}
+	ver.Verify = ver.VerifyFor(art)
 	verifyRel, err := verifyTarget(ver.Verify, bins, art)
 	if err != nil {
 		return plan{}, fmt.Errorf("%s %s: %w", name, version, err)

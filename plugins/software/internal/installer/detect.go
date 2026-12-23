@@ -57,7 +57,7 @@ func (s *Service) foundNative(ctx context.Context, sw catalog.Software, version 
 		return Outside{where, s.snapVersion(ctx, name)}
 	}
 	command := sw.VersionCommand
-	if v := ver.Verify; len(command) == 0 && v != nil && v.Type == "command" {
+	if v := ver.VerifyFor(art); len(command) == 0 && v != nil && v.Type == "command" {
 		command = append([]string{path.Base(v.Bin)}, v.Args...)
 	}
 	return Outside{where, s.commandVersion(ctx, where, command)}

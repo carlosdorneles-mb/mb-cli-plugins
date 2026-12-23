@@ -89,6 +89,7 @@ func (s *Service) planSystem(name, version string, ver catalog.Version) (plan, e
 	}
 	// Nothing is linked for a system install, so only dpkg can check it, and
 	// only against the downloaded file.
+	ver.Verify = ver.VerifyFor(art)
 	if ver.Verify != nil && !(ver.Verify.Type == "dpkg" && art.Format == "deb") {
 		return plan{}, fmt.Errorf("%s %s: verify %s is not supported with scope system", name, version, ver.Verify.Type)
 	}

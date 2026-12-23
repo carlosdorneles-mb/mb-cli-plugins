@@ -11,9 +11,9 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
     mb software list [--all] [--kind <tipo>] [--installed | --missing | --outdated] [--filter | --json]
     mb software info [software]
     mb software installed
-    mb software install [software] [--version <versão>] [--with-companions] [--yes]
-    mb software update [software] [--force]
-    mb software remove [software] [--with-companions] [--yes]
+    mb software install [software] [--version <versão>] [--with-companions] [--with-setup] [--yes]
+    mb software update [software] [--force] [--with-setup]
+    mb software remove [software] [--with-companions] [--with-setup] [--yes]
 
 | Comando | O que faz |
 |---|---|
@@ -112,19 +112,77 @@ O plugin nunca altera nem remove o que foi instalado de outro jeito. Ao rodar `m
 
 ## Complementos
 
-Um software pode indicar outros do catálogo que funcionam junto com ele: o `podman-desktop` indica o `podman`. Cada complemento é um software comum, com versão, `update` e `remove` próprios.
+Alguns softwares precisam de outro para funcionar. O `podman-desktop`, por exemplo, é só a interface: quem roda os containers é o `podman`. No catálogo, o `podman` é um **complemento** do `podman-desktop`.
 
-| Comando | O que faz com os complementos |
+O complemento é um software comum: aparece no `list` e aceita `install`, `update` e `remove` pelo próprio nome. A diferença é que ele acompanha o principal:
+
+```console
+$ mb software install podman-desktop
+podman-desktop works with podman. Install it too?
+```
+
+| Comando | Ordem | O que faz com os complementos |
+|---|---|---|
+| `install <software>` | complementos, depois o principal | Pergunta se instala os que faltam. |
+| `update <software>` | complementos, depois o principal | Atualiza os que o plugin instalou e avisa dos que faltam. |
+| `update` (todos) | alfabética | Trata cada software instalado por si. |
+| `remove <software>` | o principal, depois os complementos | Pergunta se remove os que vieram junto. |
+
+O que decidir na pergunta:
+
+| Resposta | `install` | `remove` |
+|---|---|---|
+| Sim, ou `--with-companions` | Instala tudo. | Remove tudo. |
+| Não | Instala só o principal. | Remove só o principal. |
+| `--yes`, ou sem terminal | Instala só o principal e avisa do que falta. | Remove só o principal e avisa do que ficou. |
+| <kbd>Esc</kbd> | Não instala nada. | Não remove nada. |
+
+**Quando algo falha**, o comando para e sai com `1`:
+
+- No `install` e no `update`, se um complemento falha, o principal não é instalado nem atualizado. O que já terminou fica: rode o comando de novo para continuar.
+- No `remove`, se o principal não pode ser removido, os complementos ficam, porque ele ainda os usa.
+
+**Quais complementos o `remove` oferece:** só os que vieram junto, pela pergunta ou por `--with-companions`, e que nenhum outro software instalado pelo plugin usa. O que você instalou pelo nome fica.
+
+**Versão fixada e cópia por fora:** complemento fixado continua fixado, mesmo com `update --force`, que só vale para o software pedido. Cópia instalada por fora conta como instalada e nunca é alterada.
+
+**Como ver:** o `list` mostra `ok, missing podman` quando falta um. O `info` mostra os dois lados:
+
+```console
+$ mb software info podman-desktop
+...
+Companions:   podman 4.9.3+ds1-1ubuntu0.2 (needs sudo)
+
+$ mb software info podman
+...
+Companion of: podman-desktop
+```
+
+## Comandos de configuração
+
+Alguns softwares precisam de um passo a mais, como criar a máquina virtual do `podman` no macOS. O catálogo declara esses comandos, e o plugin mostra quais são e pergunta antes de rodar:
+
+```console
+$ mb software install podman
+
+podman has setup commands:
+  after install: /opt/podman/bin/podman machine init --now
+    Create and start the virtual machine that runs the containers
+Run them too?
+```
+
+| Resposta | O que acontece |
 |---|---|
-| `install <software>` | Pergunta se instala também os que faltam. `--with-companions` instala sem perguntar. Com `--yes`, ou sem terminal, não instala: só avisa. |
-| `update <software>` | Atualiza também os que o plugin instalou, e avisa dos que faltam. Complemento fixado continua fixado, mesmo com `--force`, que só vale para o software pedido. |
-| `remove <software>` | Pergunta se remove também os que vieram junto. `--with-companions` remove sem perguntar. Com `--yes` sozinho, eles ficam. |
-| `info <software>` | Mostra o estado de cada um em `Companions` e, no complemento, quem o indica em `Companion of`. |
+| Sim, ou `--with-setup` | Roda os comandos nos momentos indicados. |
+| Não | Instala, atualiza ou remove sem os comandos. |
+| `--yes`, ou sem terminal | O mesmo que não, com um aviso que traz os comandos. |
+| <kbd>Esc</kbd> | Cancela, sem mudar nada. No `update`, os softwares já atualizados ficam. |
 
-- O `remove` só oferece o complemento que foi instalado por essa pergunta ou por `--with-companions`, e que nenhum outro software instalado pelo plugin indica. O que você instalou pelo nome fica.
-- <kbd>Esc</kbd> em qualquer uma das perguntas cancela tudo, sem instalar nem remover nada.
-- Cópia instalada por fora conta como instalada, e nunca é alterada.
-- Se um complemento falha ao instalar, o software principal continua instalado e o comando sai com `1`.
+- No `install` e no `remove`, a pergunta vem antes de qualquer mudança. No `update`, vem na vez de cada software.
+- Se um comando **anterior** falha, o software não é instalado, atualizado nem removido. Se um **posterior** falha, a operação não é desfeita. Nos dois casos, o comando sai com `1`; no segundo, a mensagem traz o que falta rodar.
+- O `mb software info <software>` mostra os comandos em `Setup`, para rodar à mão quando quiser.
+- `install` de um software já instalado, em outra versão, usa os comandos de atualização. Reinstalar a mesma versão não roda nenhum.
+- O `remove` que o plugin recusa (`.pkg`) não roda nenhum.
 
 ## Versão fixada (pin)
 
@@ -171,6 +229,7 @@ Tudo na pasta da pessoa, sem `sudo`:
 - O download vai para uma pasta privada em `/tmp/mb-software-*` (modo `0700`) e ela é apagada ao fim: com sucesso, erro, Ctrl+C ou terminal fechado (`SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT`).
 - Instalar é tudo ou nada: falha deixa a versão anterior como estava.
 - O `.deb` de escopo `user` é extraído na pasta da pessoa (`dpkg-deb -x`), sem `dpkg -i` e sem `sudo`. O `bin` do catálogo precisa apontar para o arquivo real: link absoluto do pacote é recusado.
+- `setup` só roda comandos do próprio software ou dos complementos, sem shell, e só se a pessoa concordar (veja [Declarar configuração](#declarar-configuração)).
 - `verify` roda um comando fixo do plugin (a versão do binário, `dpkg-deb -f`, `brew list`, `defaults read`). O catálogo só escolhe o tipo e os argumentos do `--version`.
 - Versão com `revoked: true` não instala e é trocada no próximo `update`.
 
@@ -243,11 +302,14 @@ versions:
 | `homepage` | Opcional: o site oficial, em `https`. Aparece no `info` e vira o link do nome no `list`. |
 | `version_command` | Opcional: o comando e os argumentos que mostram a versão de uma cópia instalada por fora (`[code, --version]`). Só para software sem `verify.type: command`, que já serve para isso. O comando tem de responder sem abrir janela. Com `init`, o plugin carrega o script num `bash` separado e chama a função ali (`[nvm, --version]`). |
 | `flatpak` | Opcional: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`). Serve só para reconhecer uma cópia instalada por ele; o plugin não instala por Flatpak. |
-| `companions` | Opcional: nomes de outros softwares do catálogo que funcionam junto com este (`[podman]`). Um complemento não pode ter complementos. Veja [Complementos](#complementos). |
+| `companions` | Opcional: nomes de outros softwares do catálogo de que este depende para funcionar (`[podman]`). Pode ficar no software, na versão ou no artefato. Veja [Declarar complementos](#declarar-complementos). |
+| `setup` | Opcional: comandos de configuração, antes ou depois de instalar, atualizar e remover. Pode ficar no software, na versão ou no artefato. Veja [Declarar configuração](#declarar-configuração). |
 | `hidden` | Opcional: `true` tira o software do `list`, das listas de escolha e do <kbd>Tab</kbd> enquanto ele não está instalado. Os comandos continuam aceitando o nome, então não serve para impedir a instalação: para isso, use `revoked`. |
 | `recommended` | No software, a versão recomendada (obrigatório). Num artefato, `recommended: true` torna aquela versão a recomendada só naquela plataforma, no lugar da do software, mesmo sendo mais nova que ela. No máximo uma versão por plataforma, e não pode ser `revoked`. |
 | `format: pkg` | Só com `scope: system`. |
-| `verify.type: dpkg` | Compara o campo `Version` do `.deb` com a versão do catálogo (só `deb`). |
+| `verify` | Opcional: confere se o arquivo baixado é mesmo a versão do catálogo; se não for, a instalação é cancelada. Pode ficar na versão ou no artefato, e o do artefato vence. Use no artefato quando os formatos mudam entre os sistemas (`dpkg` no `.deb`, `plist` no `.dmg`). Não confunda com `version_command`, que lê a versão de uma cópia instalada por fora e nunca cancela nada. |
+| `verify.type: command` | Roda o executável de `bin` com `args` (padrão `--version`) e compara a versão. O comando tem de responder sem abrir janela. Só escopo `user`. |
+| `verify.type: dpkg` | Compara o campo `Version` do `.deb` com a versão do catálogo (só `deb`). A revisão do pacote pode sobrar: `4.99.0-245822` vale para `4.99.0`. |
 | `verify.type: plist` | Lê `CFBundleShortVersionString` do `.app` (`dmg`, ou `zip` com `app`). |
 | `verify.type: brew` | Confere `brew list --versions` (só `brew`, é o padrão dele). |
 
@@ -283,6 +345,80 @@ versions:
 - `install --version` de uma versão incompatível é recusado antes do download, com o motivo.
 - Sem nenhuma versão compatível, o software some do `list` (`--all` mostra) e o `update` pula quem já o tem instalado.
 - Se o plugin não consegue ler a versão do sistema, versões com limite para ele não instalam.
+
+### Declarar complementos
+
+```yaml
+name: podman-desktop
+companions: [podman]
+```
+
+- Use quando o software não funciona, ou perde a função principal, sem o outro. Para uma simples sugestão, prefira a documentação.
+- Cada nome precisa existir no catálogo, sem repetição. Um complemento não pode ter complementos.
+- A versão instalada do complemento é a recomendada dele. Não dá para pedir outra.
+- Um complemento sem versão para a máquina é ignorado: não há pergunta, e o principal é instalado.
+- Se o complemento não faz sentido sozinho, marque-o com `hidden: true`.
+
+### Declarar configuração
+
+```yaml
+name: podman
+setup:
+  after_install:
+    - run: [/opt/podman/bin/podman, machine, init, --now]
+      description: Create and start the virtual machine that runs the containers
+      os: macos
+```
+
+| Momento | Quando roda | Comandos que pode usar |
+|---|---|---|
+| `before_install` | Antes da primeira instalação, com os complementos já instalados. | Só os dos complementos. |
+| `after_install` | Depois da primeira instalação. | Os do software e os dos complementos. |
+| `before_update` | Antes de trocar de versão. | Os do software (versão antiga) e os dos complementos. |
+| `after_update` | Depois de trocar de versão. | Os do software (versão nova) e os dos complementos. |
+| `before_remove` | Antes de remover. | Os do software e os dos complementos. |
+| `after_remove` | Depois de remover, com os complementos ainda instalados. | Só os dos complementos. |
+
+Cada passo tem:
+
+| Campo | Regra |
+|---|---|
+| `run` | Obrigatório: o comando e os argumentos, em lista. Não passa por um shell: `\|`, `&&`, `$VAR` e `~` não funcionam. |
+| `description` | Obrigatório: o que o comando faz, em inglês e numa linha. Aparece na pergunta. |
+| `os` | Opcional: `linux` ou `macos`. Sem ele, vale para os dois. |
+
+- **Só comandos do software ou de um complemento**: os do `bin` ou, se não há `bin` (`.pkg`, `.deb` de escopo `system`, `brew`), o próprio nome do software. `sh`, `sudo` e qualquer outro são recusados pelo `make catalog-check`.
+- **Caminho completo** só para software com escopo `system`, e com `os`. Use quando o instalador põe o comando numa pasta que o terminal atual ainda não tem no `PATH`, como o `.pkg` do `podman`.
+- Os passos de um momento rodam em ordem e param na primeira falha.
+- Software com `init` é uma função de shell: o `setup` não consegue rodá-lo.
+- `before_remove` que apaga dados da pessoa precisa dizer isso na `description`.
+- O que pede `sudo` ou edita o `~/.zshrc` não cabe aqui: escreva a instrução em [Limites conhecidos](#limites-conhecidos).
+
+### Por versão ou por plataforma
+
+`companions` e `setup` podem ficar no software, na versão ou no artefato. Vale o mais específico: artefato, depois versão, depois software.
+
+```yaml
+companions: [podman]             # vale para tudo, menos onde houver outro
+versions:
+  2.0.0:
+    source: github
+    companions: [podman, jq]     # só na 2.0.0
+    artifacts:
+      linux/amd64:
+        # ...                    # usa o da versão: podman e jq
+      darwin/arm64:
+        # ...
+        companions: []           # nenhum
+```
+
+- **Substitui, não soma.** O campo mais específico troca o outro inteiro. Um `setup` no artefato só com `after_install` não herda o `before_remove` do software: repita o que ainda vale.
+- **Vazio desliga:** `companions: []` ou `setup: {}`.
+- Os dois campos são independentes: trocar um não muda o outro.
+- O `install` e o `update` usam o que a versão nova declara; o `remove`, o que a versão instalada declara. Se ela saiu do catálogo, vale o do software.
+- Se a versão nova deixa de ter um complemento, ele continua instalado, e o `remove` do principal não o oferece mais. Para tirá-lo, remova-o pelo nome.
+- `apt`, `brew` e `uv` não têm artefatos: use o software ou a versão.
+- Para mudar só o comando entre Linux e macOS, o campo `os` do passo é mais curto que um `setup` por artefato.
 
 Exemplo de app Linux como `.deb` em espaço de usuário, com atalho no menu:
 
@@ -331,7 +467,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
   | Ubuntu 26.04 | `5.7.0+ds2-3build1`, o pacote do próprio Ubuntu |
   | Ubuntu 24.04 | `4.9.3+ds1-1ubuntu0.2`, o pacote do próprio Ubuntu |
 
-  Em outras versões do Ubuntu, fica `unavailable`. No Ubuntu, o `apt-get` baixa as dependências do repositório da máquina, e o `apt upgrade` também atualiza o pacote. No macOS, os containers rodam numa máquina virtual: depois de instalar, rode `podman machine init` e `podman machine start`. O instalador é `.pkg`, então o `remove` não o desinstala. Lá, uma cópia instalada por fora (`brew`) não é reconhecida: o `list` mostra o `podman` como não instalado, e o `install` não pergunta antes.
+  Em outras versões do Ubuntu, fica `unavailable`. No Ubuntu, o `apt-get` baixa as dependências do repositório da máquina, e o `apt upgrade` também atualiza o pacote. No macOS, os containers rodam numa máquina virtual, que o `install` oferece criar e iniciar (`podman machine init --now`, veja [Comandos de configuração](#comandos-de-configuração)). Um terminal aberto antes da instalação ainda não acha o `podman`: abra outro. O instalador é `.pkg`, então o `remove` não o desinstala nem apaga a máquina virtual. Lá, uma cópia instalada por fora (`brew`) não é reconhecida: o `list` mostra o `podman` como não instalado, e o `install` não pergunta antes.
 - **`podman-desktop`:** é só a interface. No Ubuntu, ele precisa do `podman`, que o `install` oferece como [complemento](#complementos). O `.tar.gz` do Linux não traz atalho para o menu: abra com `podman-desktop`.
 - **Software com `init` (`nvm`):** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info <software>` mostra, a linha a acrescentar uma vez: `[ -f '<dados>/init.sh' ] && . '<dados>/init.sh'`. A cada instalação, `shell/<software>.sh` passa a apontar para a versão nova, e só shells novos a carregam. Os dados da ferramenta ficam fora da pasta da versão (o `nvm` guarda as versões do Node em `~/.nvm`), então sobrevivem ao `update` e ao `remove`.
 - **`source: uv` (`poetry`):** sem o `uv` no `PATH`, a instalação para com a dica `mb software install uv`. O ambiente usa um Python que o `uv` gerencia (em `~/.local/share/uv/python`); se esse Python sair (`uv python uninstall`), o comando quebra, e `mb software update --force <software>` refaz o ambiente. As dependências do pacote são resolvidas na hora: duas instalações da mesma versão podem trazer dependências diferentes.

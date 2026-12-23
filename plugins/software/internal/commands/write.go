@@ -10,12 +10,15 @@ import (
 
 	"software/internal/installer"
 	"software/internal/mbkit"
+	"software/internal/store"
 )
 
 // Install installs one software. --version (MB_FLAG_VERSION) picks a version
 // and pins it. A copy from outside mb would stay next to the new one, so the
-// person confirms first, unless --yes (MB_FLAG_YES) is given. Every question
-// comes before the first download, so leaving one installs nothing.
+// person confirms first, unless --yes (MB_FLAG_YES) is given. The companions
+// go first, because the software counts on them, and one that fails stops the
+// rest. Every question comes before the first change, so leaving one installs
+// nothing.
 func Install(ctx context.Context, e Env, args []string) error {
 	var options []string
 	if len(args) == 0 {
@@ -35,16 +38,77 @@ func Install(ctx context.Context, e Env, args []string) error {
 			return err
 		}
 	}
-	companions, err := companionsToInstall(ctx, e, name)
+	main := installer.Request{Name: name, Version: version, Pin: version != ""}
+	if err := e.Svc.Check(main); err != nil {
+		return err
+	}
+	companions, err := companionsToInstall(ctx, e, name, targetOf(e, main))
 	if err != nil {
 		return err
 	}
-	res, err := e.Svc.Install(ctx, installer.Request{Name: name, Version: version, Pin: version != ""})
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return err
+	}
+	var reqs []installer.Request
+	for _, c := range companions {
+		reqs = append(reqs, installer.Request{Name: c, Companion: true})
+	}
+	reqs = append(reqs, main)
+	setups := make([]setup, len(reqs))
+	for i, req := range reqs {
+		operation := installOperation(st, req.Name, targetOf(e, req))
+		if setups[i], err = askSetup(ctx, e, req.Name, targetOf(e, req), operation, e.Getenv("MB_FLAG_YES") == "1"); err != nil {
+			return err
+		}
+	}
+	for i, req := range reqs {
+		if err := installOne(ctx, e, req, setups[i]); err != nil {
+			if req.Companion {
+				return fmt.Errorf("%s was not installed, because of its companion %s: %w", name, req.Name, err)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+func installOne(ctx context.Context, e Env, req installer.Request, s setup) error {
+	if err := s.runBefore(ctx, e); err != nil {
+		return err
+	}
+	res, err := e.Svc.Install(ctx, req)
 	if err != nil {
 		return err
 	}
 	printResult(e.Out, res)
-	return installCompanions(ctx, e, companions)
+	if !res.Changed {
+		return nil
+	}
+	return s.runAfter(ctx, e)
+}
+
+// targetOf is the version req installs.
+func targetOf(e Env, req installer.Request) string {
+	if req.Version != "" {
+		return req.Version
+	}
+	version, _ := e.Svc.Catalog[req.Name].RecommendedFor(e.Svc.CurrentHost())
+	return version
+}
+
+// installOperation names the setup an install calls for: that of an update
+// when it moves an installed software to another version, and none when it
+// stays where it is.
+func installOperation(st store.State, name, target string) string {
+	rec, had := st.Records[name]
+	switch {
+	case !had:
+		return "install"
+	case rec.Version != target:
+		return "update"
+	}
+	return ""
 }
 
 // confirmSecondCopy asks only when the install would really leave two copies.
@@ -95,7 +159,17 @@ func Update(ctx context.Context, e Env, args []string) error {
 	if len(args) == 1 {
 		name = args[0]
 	}
-	results, err := e.Svc.Update(ctx, name, e.Getenv("MB_FLAG_FORCE") == "1")
+	var agreed setup
+	results, err := e.Svc.Update(ctx, name, e.Getenv("MB_FLAG_FORCE") == "1", installer.UpdateHooks{
+		Before: func(n, version string) error {
+			var err error
+			if agreed, err = askSetup(ctx, e, n, version, "update", false); err != nil {
+				return err
+			}
+			return agreed.runBefore(ctx, e)
+		},
+		After: func(string, string) error { return agreed.runAfter(ctx, e) },
+	})
 	// What did succeed is printed even when another software failed.
 	for _, r := range results {
 		printResult(e.Out, r)
@@ -113,7 +187,8 @@ func Update(ctx context.Context, e Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	warnAbsent(e, name, absentNames(companionsOf(ctx, e, st, e.Svc.Catalog[name])))
+	sw := e.Svc.Catalog[name]
+	warnAbsent(e, name, absentNames(companionsOf(ctx, e, st, sw, versionHere(e, st, sw))))
 	return nil
 }
 
@@ -133,7 +208,15 @@ func Remove(ctx context.Context, e Env, args []string) error {
 		return err
 	}
 	// name goes first: if it stays, what it works with has to stay too.
-	for _, n := range append([]string{name}, companions...) {
+	names := append([]string{name}, companions...)
+	setups, err := removalSetups(ctx, e, names)
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		if err := setups[n].runBefore(ctx, e); err != nil {
+			return err
+		}
 		res, err := e.Svc.Remove(ctx, n)
 		if err != nil {
 			return err
@@ -143,8 +226,32 @@ func Remove(ctx context.Context, e Env, args []string) error {
 		} else {
 			fmt.Fprintf(e.Out, "forgot %s%s\n", res.Name, note(res.Reason))
 		}
+		if err := setups[n].runAfter(ctx, e); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// removalSetups asks about the setup of each of names, all before anything is
+// removed. One the plugin cannot uninstall is left out: its data would go
+// while the software stays.
+func removalSetups(ctx context.Context, e Env, names []string) (map[string]setup, error) {
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return nil, err
+	}
+	setups := map[string]setup{}
+	for _, n := range names {
+		rec, installed := st.Records[n]
+		if !installed || rec.Format == "pkg" || rec.Preexisting {
+			continue
+		}
+		if setups[n], err = askSetup(ctx, e, n, rec.Version, "remove", e.Getenv("MB_YES") == "1"); err != nil {
+			return nil, err
+		}
+	}
+	return setups, nil
 }
 
 func printResult(w io.Writer, r installer.Result) {

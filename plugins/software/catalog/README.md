@@ -86,7 +86,12 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
 6. Para o `mb software list` reconhecer uma cópia instalada por fora e mostrar a versão dela, preencha o que couber:
    - `version_command`: o comando que mostra a versão sem abrir janela (`[code, --version]`). Dispensável com `verify.type: command`, que já serve para isso.
    - `flatpak`: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`), se ele é distribuído por lá.
-7. Se ele funciona junto com outro software do catálogo, liste o outro em `companions` (exemplo: `podman-desktop.yaml`). Se é só uma peça de outro e não faz sentido sozinho, marque `hidden: true`.
+7. Preencha, se for o caso:
+   - `verify`: confere a versão do que foi baixado. Fica na versão ou, se os formatos mudam entre os sistemas, em cada artefato: `dpkg` no `.deb`, `plist` no `.dmg` e no `.zip` com `app`, `command` no executável que mostra a versão sem abrir janela (exemplo: `dbeaver.yaml`).
+   - `companions`: outros softwares do catálogo de que ele depende (exemplo: `podman-desktop.yaml`). Veja [Declarar complementos](../README.md#declarar-complementos).
+   - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplo: `podman.yaml`). Veja [Declarar configuração](../README.md#declarar-configuração).
+   - Os dois podem ficar também numa versão ou num artefato, quando mudam entre eles. Veja [Por versão ou por plataforma](../README.md#por-versão-ou-por-plataforma).
+   - `hidden: true`: é só uma peça de outro e não faz sentido sozinho.
 8. Gere e confira o `sha256` de cada plataforma, como em [Atualizar a versão](#atualizar-a-versão).
 9. Acrescente o nome à lista do início do [README do plugin](../README.md) e, se houver alguma restrição, a [Limites conhecidos](../README.md#limites-conhecidos).
 10. Siga [Validar e publicar](#validar-e-publicar).

@@ -90,7 +90,7 @@ func registry(getenv func(string) string, stdout, stderr io.Writer) map[string]c
 			return fn(ctx, commands.Env{
 				Svc: svc, Out: stdout, Err: stderr, Getenv: getenv,
 				Color: commands.ColorEnabled(getenv, stdout), Links: commands.LinksEnabled(getenv, stdout),
-				Choose: mbkit.Filter, Confirm: mbkit.Confirm,
+				Choose: mbkit.Filter, Confirm: mbkit.Confirm, RunSetup: mbkit.RunSetup,
 			}, args)
 		}
 	}

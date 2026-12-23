@@ -51,8 +51,11 @@ func Info(ctx context.Context, e Env, args []string) error {
 
 	var b strings.Builder
 	field := func(label, value string) {
+		if label != "" {
+			label += ":"
+		}
 		// Padded before painting: escapes would count as width.
-		b.WriteString(paint(e.Color, ansiDim, fmt.Sprintf("%-14s", label+":")) + value + "\n")
+		b.WriteString(paint(e.Color, ansiDim, fmt.Sprintf("%-14s", label)) + value + "\n")
 	}
 	if e.Color {
 		fmt.Fprintf(&b, "%s  %s\n%s\n\n", paint(true, ansiBold, sw.Name), orDash(target), sw.Description)
@@ -70,20 +73,27 @@ func Info(ctx context.Context, e Env, args []string) error {
 	if len(current.companions) > 0 {
 		field("Companions", companionList(current.companions))
 	}
-	if mains := companionTo(e, name); len(mains) > 0 {
+	if mains := companionTo(e, st, name); len(mains) > 0 {
 		field("Companion of", strings.Join(mains, ", "))
 	}
 	if sw.Shell() {
 		field("Shell setup", "add to ~/.zshrc or ~/.bashrc once: "+e.Svc.InitLine())
 	}
+	label := "Setup"
+	for _, m := range sw.SetupFor(versionHere(e, st, sw), host.Platform).Moments() {
+		if steps := catalog.StepsFor(m.Steps, host.Platform); len(steps) > 0 {
+			field(label, strings.ReplaceAll(m.Label, "_", " ")+": "+commandLines(steps))
+			label = ""
+		}
+	}
 	b.WriteString("\n" + versionTable(sw, host, target, rec.Version, e.Color))
-	label, command := nextStep(name, status, rec, installed)
+	next, command := nextStep(name, status, rec, installed)
 	if missing := current.missing(); command == "" && len(missing) > 0 {
-		label, command = "Install", "mb software install "+missing[0]
+		next, command = "Install", "mb software install "+missing[0]
 	}
 	if command != "" {
 		b.WriteString("\n")
-		field(label, paint(e.Color, ansiBold, command))
+		field(next, paint(e.Color, ansiBold, command))
 	}
 	_, err = io.WriteString(e.Out, b.String())
 	return err

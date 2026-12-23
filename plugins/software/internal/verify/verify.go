@@ -108,6 +108,10 @@ func Check(ctx context.Context, r Runner, v catalog.Verify, t Target, formula, p
 		if found = strings.TrimSpace(out); found == "" {
 			return noVersion(out)
 		}
+		// The revision a packager adds is not part of the vendor's version.
+		if strings.HasPrefix(found, want+"-") {
+			return nil
+		}
 	case "brew":
 		out, err := r.Run(ctx, Cmd{Name: "brew", Args: []string{"list", "--versions", formula}})
 		if err != nil {

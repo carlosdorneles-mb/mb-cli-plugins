@@ -192,6 +192,25 @@ func TestInfoAndList_ShowCompanions(t *testing.T) {
 	}
 }
 
+// On remove, what counts is what the installed version declares.
+func TestRemove_CompanionsOfTheInstalledVersion(t *testing.T) {
+	t.Parallel()
+	for version, asks := range map[string]bool{"1": true, "2": false} {
+		two := ver(plat)
+		two.Companions = []string{}
+		tool := sw("tool", "cli", "user", "2", map[string]catalog.Version{"1": ver(plat), "2": two})
+		tool.Companions = []string{"helper"}
+		f := newFixture(t, map[string]catalog.Software{
+			"tool": tool, "helper": sw("helper", "cli", "user", "1", map[string]catalog.Version{"1": ver(plat)}),
+		}, store.Record{Name: "tool", Version: version}, store.Record{Name: "helper", Version: "1", Companion: true})
+		e, asked := f.env(), false
+		e.Confirm = func(context.Context, string) error { asked = true; return mbkit.ErrDeclined }
+		if err := Remove(context.Background(), e, []string{"tool"}); err != nil || asked != asks {
+			t.Errorf("version %s: asked = %v, err = %v", version, asked, err)
+		}
+	}
+}
+
 func TestHidden_ShowsUpOnceInstalled(t *testing.T) {
 	t.Parallel()
 	secret := sw("secret", "cli", "user", "1", map[string]catalog.Version{"1": ver(plat)})

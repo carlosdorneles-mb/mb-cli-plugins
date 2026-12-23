@@ -17,7 +17,7 @@ import (
 
 func (f *fixture) update(name string, force bool) ([]Result, error) {
 	f.t.Helper()
-	return f.svc.Update(context.Background(), name, force)
+	return f.svc.Update(context.Background(), name, force, UpdateHooks{})
 }
 
 func (f *fixture) remove(name string) (Result, error) {
