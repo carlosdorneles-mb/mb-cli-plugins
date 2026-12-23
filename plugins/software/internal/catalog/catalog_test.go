@@ -665,10 +665,11 @@ func TestValidateAll_Setup(t *testing.T) {
 		{"companion before install", Setup{BeforeInstall: run("", "b", "init")}, ""},
 		{"full path of a system package", Setup{AfterInstall: run("macos", "/opt/b/bin/b", "init")}, ""},
 		{"full path without os", Setup{AfterInstall: run("", "/opt/b/bin/b")}, "needs os"},
-		{"full path of a user software", Setup{AfterInstall: run("linux", "/opt/a")}, "not a command it may run"},
-		{"another program", Setup{AfterInstall: run("", "sh", "-c", "x")}, "not a command it may run (a, b)"},
-		{"own command before it exists", Setup{BeforeInstall: run("", "a")}, "not a command it may run (b)"},
-		{"own command after it is gone", Setup{AfterRemove: run("", "a")}, "not a command it may run (b)"},
+		{"program of the system", Setup{BeforeInstall: run("", "sh", "-c", "x"), AfterRemove: run("linux", "/usr/bin/rm", "x")}, ""},
+		{"relative path", Setup{AfterInstall: run("", "./a")}, "must be a command name or a full path"},
+		{"software that is no companion", Setup{AfterInstall: run("", "c")}, "comes from c, which is not a companion"},
+		{"own command before it exists", Setup{BeforeInstall: run("", "a")}, "\"a\" is not installed at this point"},
+		{"own command after it is gone", Setup{AfterRemove: run("", "a")}, "\"a\" is not installed at this point"},
 		{"unknown os", Setup{AfterInstall: run("ubuntu", "a")}, "os must be linux or macos"},
 		{"no description", Setup{AfterInstall: []Step{{Run: []string{"a"}}}}, "needs a description"},
 		{"no run", Setup{AfterInstall: []Step{{Description: "x"}}}, "needs run"},
@@ -676,7 +677,7 @@ func TestValidateAll_Setup(t *testing.T) {
 		a, b := bin("a", "user"), bin("b", "system")
 		a.Companions, a.Setup = []string{"b"}, &c.setup
 		got := ""
-		if err := errors.Join(validateExtras(map[string]Software{"a": a, "b": b}, a)...); err != nil {
+		if err := errors.Join(validateExtras(map[string]Software{"a": a, "b": b, "c": bin("c", "user")}, a)...); err != nil {
 			got = err.Error()
 		}
 		if c.want == "" && got != "" || !strings.Contains(got, c.want) {
@@ -734,7 +735,7 @@ versions:
 	// The setup of the artifact counts on a companion that it turned off.
 	cat["b"], cat["c"] = Software{Name: "b"}, Software{Name: "c"}
 	got := errors.Join(validateExtras(cat, a)...)
-	if want := "a: version 2: artifact darwin/arm64: setup before_install: \"b\" cannot run"; got == nil || !strings.HasPrefix(got.Error(), want) {
+	if want := "a: version 2: artifact darwin/arm64: setup before_install: \"b\" comes from b, which is not a companion"; got == nil || !strings.HasPrefix(got.Error(), want) {
 		t.Errorf("err = %v, want %q", got, want)
 	}
 }

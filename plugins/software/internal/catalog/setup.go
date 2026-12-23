@@ -20,9 +20,9 @@ type Setup struct {
 	AfterRemove   []Step `yaml:"after_remove"`
 }
 
-// Step is one command, run without a shell. Its program is always one of the
-// software's own or of its companions, so a catalog entry cannot run anything
-// else.
+// Step is one command, run without a shell. It may be any program of the
+// system: whoever approves the catalog reviews it, and mb refuses an installed
+// plugin whose files changed.
 type Step struct {
 	Run         []string `yaml:"run"`
 	Description string   `yaml:"description"`
@@ -92,18 +92,6 @@ func (s Software) commands() []string {
 	return names
 }
 
-// systemWide reports whether some artifact installs outside the home.
-func (s Software) systemWide() bool {
-	for _, v := range s.Versions {
-		for _, a := range v.Artifacts {
-			if s.artifactScope(a) == "system" {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // shapeErrors checks each step on its own.
 func (s Setup) shapeErrors() []error {
 	var errs []error
@@ -123,48 +111,42 @@ func (s Setup) shapeErrors() []error {
 			if slices.ContainsFunc(step.Run, hasControl) {
 				add(fmt.Errorf("run %q has a control character", step.Run))
 			}
-			if path.IsAbs(step.Run[0]) && step.OS == "" {
-				add(fmt.Errorf("%q needs os, since the path is not the same on every system", step.Run[0]))
+			switch program := step.Run[0]; {
+			case path.IsAbs(program) && step.OS == "":
+				add(fmt.Errorf("%q needs os, since the path is not the same on every system", program))
+			case !path.IsAbs(program) && (program == "" || strings.Contains(program, "/")):
+				// It would depend on the folder the person is in.
+				add(fmt.Errorf("%q must be a command name or a full path", program))
 			}
 		}
 	}
 	return errs
 }
 
-// commandErrors checks that the steps for p run only commands of sw or of its
-// companions, and only while they are installed.
+// commandErrors checks that the steps for p run a command of the catalog only
+// while it is installed: one of sw itself, or of a companion. Any other program
+// is taken to be on the system.
 func (s Setup) commandErrors(cat map[string]Software, sw Software, companions []string, p Platform) []error {
 	var errs []error
 	for _, m := range s.Moments() {
-		var owners []Software
-		if !m.ownGone {
-			owners = append(owners, sw)
-		}
-		for _, c := range companions {
-			owners = append(owners, cat[c])
+		has := func(name string) bool {
+			return !m.ownGone && slices.Contains(sw.commands(), name) ||
+				slices.ContainsFunc(companions, func(c string) bool { return slices.Contains(cat[c].commands(), name) })
 		}
 		for _, step := range StepsFor(m.Steps, p) {
-			if len(step.Run) == 0 {
+			if len(step.Run) == 0 || has(step.Run[0]) {
 				continue
 			}
-			var allowed []string
-			found := false
-			for _, o := range owners {
-				names := o.commands()
-				allowed = append(allowed, names...)
-				name := step.Run[0]
-				// A package may install outside the PATH of the current session.
-				if path.IsAbs(name) && path.Clean(name) == name && o.systemWide() {
-					name = path.Base(name)
-				}
-				found = found || slices.Contains(names, name)
+			name := step.Run[0]
+			if slices.Contains(sw.commands(), name) {
+				errs = append(errs, fmt.Errorf("setup %s: %q is not installed at this point", m.Label, name))
+				continue
 			}
-			switch {
-			case found:
-			case len(allowed) == 0:
-				errs = append(errs, fmt.Errorf("setup %s: %q cannot run: no command of this software or of a companion exists at this point", m.Label, step.Run[0]))
-			default:
-				errs = append(errs, fmt.Errorf("setup %s: %q is not a command it may run (%s)", m.Label, step.Run[0], strings.Join(allowed, ", ")))
+			for _, n := range sortedKeys(cat) {
+				if slices.Contains(cat[n].commands(), name) {
+					errs = append(errs, fmt.Errorf("setup %s: %q comes from %s, which is not a companion", m.Label, name, n))
+					break
+				}
 			}
 		}
 	}

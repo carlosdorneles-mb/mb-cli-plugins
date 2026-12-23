@@ -45,6 +45,9 @@ Exemplo com o `jq`, de `1.8.2` para uma versão `X.Y.Z`:
    | `nvm` | `init` (`nvm-<versão>/nvm.sh`) |
    | `pyenv` | `bin` (`pyenv-<versão>/bin/pyenv`) |
    | `jetbrains-toolbox` | `bin` (`jetbrains-toolbox-<versão>/bin/jetbrains-toolbox`; no arm64, `<versão>-arm64`) |
+   | `mysql` | `bin` (`mysql-<versão>-macos15-<arch>/bin/mysql`); no Ubuntu, a versão é a do pacote, com o limite `os` de cada Ubuntu. A `url` de macOS em `Downloads/` vale para as versões recentes; as antigas ficam em `archives/mysql-8.4/` |
+   | `psql` | no Ubuntu, a versão e o nome do pacote (`postgresql-client-<maior>`), com o limite `os` de cada Ubuntu |
+   | `redis-cli` | as duas versões: a do pacote (Linux) e a do brew (macOS), que precisa ser a atual da fórmula. O `recommended` é a do pacote |
    | `podman` | no Ubuntu, a versão é a do pacote, com o limite `os` de cada Ubuntu; o `recommended` do software é a versão do macOS |
    | `podman-desktop` | `bin` (`podman-desktop-<versão>-x64/podman-desktop`; no arm64, `-arm64`) |
    | `vscode` | o commit na `url` e, no `.deb`, o número depois da versão |
@@ -89,7 +92,7 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
 7. Preencha, se for o caso:
    - `verify`: confere a versão do que foi baixado. Fica na versão ou, se os formatos mudam entre os sistemas, em cada artefato: `dpkg` no `.deb`, `plist` no `.dmg` e no `.zip` com `app`, `command` no executável que mostra a versão sem abrir janela (exemplo: `dbeaver.yaml`).
    - `companions`: outros softwares do catálogo de que ele depende (exemplo: `podman-desktop.yaml`). Veja [Declarar complementos](../README.md#declarar-complementos).
-   - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplo: `podman.yaml`). Veja [Declarar configuração](../README.md#declarar-configuração).
+   - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplos: `podman.yaml` e, com script, `postman.yaml`). Veja [Declarar configuração](../README.md#declarar-configuração).
    - Os dois podem ficar também numa versão ou num artefato, quando mudam entre eles. Veja [Por versão ou por plataforma](../README.md#por-versão-ou-por-plataforma).
    - `hidden: true`: é só uma peça de outro e não faz sentido sozinho.
 8. Gere e confira o `sha256` de cada plataforma, como em [Atualizar a versão](#atualizar-a-versão).
@@ -129,12 +132,14 @@ O `make catalog-hash` diz o hash do que **você** baixou. A conferência só val
 
 | Software | Onde está o hash oficial |
 |---|---|
-| `bruno`, `dbeaver`, `goenv`, `jq`, `mockoon`, `podman` (macOS), `podman-desktop`, `uv` | `digest` do arquivo no release do GitHub (comando abaixo) |
+| `bruno`, `dbeaver`, `flameshot`, `goenv`, `jq`, `mockoon`, `podman` (macOS), `podman-desktop`, `uv` | `digest` do arquivo no release do GitHub (comando abaixo) |
 | `claude-code` | `<versão>/manifest.json`, na mesma pasta base da `url` |
 | `claude-desktop` | [`Packages` do repositório apt](https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages); para arm64, troque `binary-amd64` por `binary-arm64` |
 | `docker-desktop` | `checksums.txt`, na mesma pasta de cada `url` |
 | `jetbrains-toolbox` | a própria `url` com `.sha256` no fim; a versão atual está em `https://data.services.jetbrains.com/products/releases?code=TBA&latest=true&type=release`, campo `build` |
 | `podman` (Ubuntu) | campo `SHA256` do pacote `podman` no `Packages.xz` do Ubuntu, em `http://archive.ubuntu.com/ubuntu/dists/<série>/universe/binary-amd64/` (`<série>-updates` para as atualizações); para arm64, `http://ports.ubuntu.com/ubuntu-ports/dists/<série>/universe/binary-arm64/` |
+| `psql` e `mysql` (Ubuntu) | como no `podman`, trocando `universe` por `main`; os pacotes são `postgresql-client-<maior>` e `mysql-client-core` (`mysql-client-core-8.0` no 24.04) |
+| `redis-cli` (Ubuntu) | [`Packages` do repositório apt da Redis](https://packages.redis.io/deb/dists/noble/main/binary-amd64/Packages), pacote `redis-tools`; para arm64, troque `binary-amd64` por `binary-arm64` |
 | `vscode` | `https://update.code.visualstudio.com/api/versions/<versão>/<plataforma>/stable`, campo `sha256hash`; a resposta também traz a `url` a usar. Plataformas: `linux-deb-x64`, `linux-deb-arm64`, `darwin`, `darwin-arm64` |
 
 ```sh
@@ -142,7 +147,7 @@ gh release view jq-1.8.2 --repo jqlang/jq --json assets \
   --jq '.assets[] | "\(.digest)  \(.name)"'
 ```
 
-O `nvm` e o `pyenv` usam o arquivo de código-fonte que o GitHub gera a partir da tag (`archive/refs/tags/...`), que não aparece entre os arquivos do release e não tem `digest`. Para eles, e para qualquer software sem hash oficial, registre isso na descrição do PR.
+O `nvm` e o `pyenv` usam o arquivo de código-fonte que o GitHub gera a partir da tag (`archive/refs/tags/...`), que não aparece entre os arquivos do release e não tem `digest`. O `psql` e o `mysql` do macOS também não têm `sha256` publicado que o catálogo use. Para eles, e para qualquer software sem hash oficial, registre isso na descrição do PR.
 
 ## Revogar ou remover
 

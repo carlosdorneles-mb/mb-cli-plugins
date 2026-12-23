@@ -4,7 +4,7 @@ Instala e atualiza os softwares aprovados pela empresa, no Ubuntu e no macOS. É
 
 Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `https` fixado no catálogo, confere o `sha256` e instala na pasta da própria pessoa, sem `sudo`. Só um software, ou um artefato dele, declarado com `scope: system` pede administrador.
 
-> O catálogo inicial (`bruno`, `claude-code`, `claude-desktop`, `dbeaver`, `docker-desktop`, `goenv`, `jetbrains-toolbox`, `jq`, `mockoon`, `nvm`, `podman`, `podman-desktop`, `poetry`, `postman`, `pyenv`, `uv`, `vscode`) é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
+> O catálogo inicial (`bruno`, `claude-code`, `claude-desktop`, `dbeaver`, `docker-desktop`, `flameshot`, `goenv`, `jetbrains-toolbox`, `jq`, `mockoon`, `mysql`, `nvm`, `podman`, `podman-desktop`, `poetry`, `postman`, `psql`, `pyenv`, `redis-cli`, `uv`, `vscode`) é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
 
 ## Uso
 
@@ -73,7 +73,7 @@ A coluna `STATUS` mostra o estado:
 | `pinned, not in catalog` | A versão instalada está fixada e saiu do catálogo. `mb software update --force <software>` leva para a recomendada. |
 | `unavailable` | Nenhuma versão serve para esta máquina (sem download para ela, ou limitada pelo campo `os`). |
 
-Em terminal, `ok` sai em verde, `unavailable` em cinza e o que pede atenção em amarelo; `not installed`, `installed outside mb` e `newer, installed outside mb` ficam sem cor. Em pipe ou com `NO_COLOR`, tudo sai sem cor. Em terminal que aceita links, o nome abre o site do software.
+Em terminal, `ok` sai em verde, `unavailable` em cinza e o que pede atenção em amarelo; `not installed`, `installed outside mb` e `newer, installed outside mb` ficam sem cor. Na coluna `INSTALLED`, a versão de uma cópia instalada por fora sai apagada, para separar do que o plugin instalou. Em pipe ou com `NO_COLOR`, tudo sai sem cor. Em terminal que aceita links, o nome abre o site do software.
 
 ## Lista em JSON
 
@@ -160,7 +160,7 @@ Companion of: podman-desktop
 
 ## Comandos de configuração
 
-Alguns softwares precisam de um passo a mais, como criar a máquina virtual do `podman` no macOS. O catálogo declara esses comandos, e o plugin mostra quais são e pergunta antes de rodar:
+Alguns softwares precisam de um passo a mais, como criar a máquina virtual do `podman` no macOS ou o atalho do `postman` no menu do Ubuntu. O catálogo declara esses comandos, e o plugin mostra quais são e pergunta antes de rodar:
 
 ```console
 $ mb software install podman
@@ -210,6 +210,7 @@ Tudo na pasta da pessoa, sem `sudo`:
 | Comandos (links) | `~/.local/bin/<comando>` |
 | Apps do macOS (`.dmg`, ou `.zip` com `app`) | `~/Applications/<App>.app` |
 | Atalhos de app Linux (`.desktop`) | `~/.local/share/applications/<software>-<arquivo>.desktop` |
+| Atalho e ícone criados por [comando de configuração](#comandos-de-configuração) | `~/.local/share/applications/<software>.desktop` e `~/.local/share/icons/` |
 | Carga dos softwares com `init` | `shell/<software>.sh` e `init.sh` na pasta de dados do plugin (`MB_PLUGIN_DATA`) |
 | Estado (o que foi instalado, versão, fixada ou não) | `state.json` na pasta de dados do plugin (`MB_PLUGIN_DATA`) |
 
@@ -229,7 +230,7 @@ Tudo na pasta da pessoa, sem `sudo`:
 - O download vai para uma pasta privada em `/tmp/mb-software-*` (modo `0700`) e ela é apagada ao fim: com sucesso, erro, Ctrl+C ou terminal fechado (`SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT`).
 - Instalar é tudo ou nada: falha deixa a versão anterior como estava.
 - O `.deb` de escopo `user` é extraído na pasta da pessoa (`dpkg-deb -x`), sem `dpkg -i` e sem `sudo`. O `bin` do catálogo precisa apontar para o arquivo real: link absoluto do pacote é recusado.
-- `setup` só roda comandos do próprio software ou dos complementos, sem shell, e só se a pessoa concordar (veja [Declarar configuração](#declarar-configuração)).
+- `setup` pode rodar qualquer programa da máquina, com as permissões da pessoa e só se ela concordar: a pergunta mostra o comando inteiro. A proteção é a revisão do catálogo no PR e o `mb`, que recusa rodar um plugin instalado com arquivo alterado (não vale para uma pasta vinculada com `make link`). Veja [Declarar configuração](#declarar-configuração).
 - `verify` roda um comando fixo do plugin (a versão do binário, `dpkg-deb -f`, `brew list`, `defaults read`). O catálogo só escolhe o tipo e os argumentos do `--version`.
 - Versão com `revoked: true` não instala e é trocada no próximo `update`.
 
@@ -309,7 +310,7 @@ versions:
 | `format: pkg` | Só com `scope: system`. |
 | `verify` | Opcional: confere se o arquivo baixado é mesmo a versão do catálogo; se não for, a instalação é cancelada. Pode ficar na versão ou no artefato, e o do artefato vence. Use no artefato quando os formatos mudam entre os sistemas (`dpkg` no `.deb`, `plist` no `.dmg`). Não confunda com `version_command`, que lê a versão de uma cópia instalada por fora e nunca cancela nada. |
 | `verify.type: command` | Roda o executável de `bin` com `args` (padrão `--version`) e compara a versão. O comando tem de responder sem abrir janela. Só escopo `user`. |
-| `verify.type: dpkg` | Compara o campo `Version` do `.deb` com a versão do catálogo (só `deb`). A revisão do pacote pode sobrar: `4.99.0-245822` vale para `4.99.0`. |
+| `verify.type: dpkg` | Compara o campo `Version` do `.deb` com a versão do catálogo (só `deb`). A revisão do pacote pode sobrar (`4.99.0-245822` vale para `4.99.0`) e a época do Debian é ignorada (`6:8.12.2` vale para `8.12.2`). |
 | `verify.type: plist` | Lê `CFBundleShortVersionString` do `.app` (`dmg`, ou `zip` com `app`). |
 | `verify.type: brew` | Confere `brew list --versions` (só `brew`, é o padrão dele). |
 
@@ -370,7 +371,7 @@ setup:
       os: macos
 ```
 
-| Momento | Quando roda | Comandos que pode usar |
+| Momento | Quando roda | Comandos do catálogo que já existem |
 |---|---|---|
 | `before_install` | Antes da primeira instalação, com os complementos já instalados. | Só os dos complementos. |
 | `after_install` | Depois da primeira instalação. | Os do software e os dos complementos. |
@@ -383,16 +384,19 @@ Cada passo tem:
 
 | Campo | Regra |
 |---|---|
-| `run` | Obrigatório: o comando e os argumentos, em lista. Não passa por um shell: `\|`, `&&`, `$VAR` e `~` não funcionam. |
+| `run` | Obrigatório: o comando e os argumentos, em lista. Não passa por um shell: `\|`, `&&`, `$VAR` e `~` só funcionam com `[sh, -c, ...]`. |
 | `description` | Obrigatório: o que o comando faz, em inglês e numa linha. Aparece na pergunta. |
 | `os` | Opcional: `linux` ou `macos`. Sem ele, vale para os dois. |
 
-- **Só comandos do software ou de um complemento**: os do `bin` ou, se não há `bin` (`.pkg`, `.deb` de escopo `system`, `brew`), o próprio nome do software. `sh`, `sudo` e qualquer outro são recusados pelo `make catalog-check`.
-- **Caminho completo** só para software com escopo `system`, e com `os`. Use quando o instalador põe o comando numa pasta que o terminal atual ainda não tem no `PATH`, como o `.pkg` do `podman`.
+- **Qualquer programa da máquina:** um comando do software, de um complemento ou do sistema (`sh`, `git`, `open`). O plugin não confere antes se o do sistema existe: se faltar, o passo falha.
+- **Comando de outro software do catálogo** só se ele for complemento, e o do próprio software só enquanto está instalado (tabela acima). O `make catalog-check` recusa os demais casos.
+- **Nome ou caminho completo.** Caminho completo pede `os`, e caminho relativo é recusado. Use o caminho quando o instalador põe o comando numa pasta que o terminal atual ainda não tem no `PATH`, como o `.pkg` do `podman`.
+- **Script:** use `[sh, -c, ...]` com o texto em bloco `>-`, que vira uma linha só, e comece com `set -e`. Para achar a pasta do app, siga o link: `readlink -f "$HOME/.local/bin/<comando>"`. Ela muda a cada versão: não a grave em nenhum arquivo.
+- **O que o `setup` cria, o `setup` apaga.** O `remove` não conhece esses arquivos: declare o `after_remove`. Exemplo completo, de atalho no menu: `postman.yaml`.
 - Os passos de um momento rodam em ordem e param na primeira falha.
 - Software com `init` é uma função de shell: o `setup` não consegue rodá-lo.
 - `before_remove` que apaga dados da pessoa precisa dizer isso na `description`.
-- O que pede `sudo` ou edita o `~/.zshrc` não cabe aqui: escreva a instrução em [Limites conhecidos](#limites-conhecidos).
+- Evite `sudo` e editar o `~/.zshrc`: prefira escrever a instrução em [Limites conhecidos](#limites-conhecidos).
 
 ### Por versão ou por plataforma
 
@@ -447,7 +451,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
 
 - **`bin` de `deb` e `apt`:** aponte para o arquivo real. Um link absoluto do pacote (por exemplo `usr/bin/code`, que aponta para `/usr/share/code/code`) é recusado.
 - **`apt`:** só oferece as versões que o repositório da máquina tem; `--version` de outra não instala. Versão com época do Debian (`1:2.3`) não é suportada.
-- **`installed outside mb`:** é um indício. O plugin procura no `PATH` o comando com o nome exato do `bin` (o `postman`, do Postman CLI, não conta como o app `Postman`), o `.app` em `/Applications` e `~/Applications`, a pasta da ferramenta com `init` (`~/.nvm`) e, no escopo `system` do Linux, o pacote do `dpkg` com o nome do software. Se não achar, procura o ID `flatpak` do catálogo no `flatpak list`. Cópia em outro lugar não é achada, e outro programa com o mesmo nome de comando conta como o software. A versão vem do `dpkg`, do `flatpak`, do `snap`, do `Info.plist` do `.app` ou, só nos softwares com `verify.type: command` ou `version_command` no catálogo, de rodar o comando que eles indicam, por até 2 segundos. Nos demais, fica `-`.
+- **`installed outside mb`:** é um indício. O plugin procura no `PATH` o comando com o nome exato do `bin` (o `postman`, do Postman CLI, não conta como o app `Postman`), o `.app` em `/Applications` e `~/Applications`, a pasta da ferramenta com `init` (`~/.nvm`) e, no escopo `system` do Linux, o pacote do `dpkg` com o nome que está no arquivo da `url` (`<pacote>_<versão>_<arch>.deb`) ou, sem ele, com o nome do software. Se não achar, procura o ID `flatpak` do catálogo no `flatpak list`. Cópia em outro lugar não é achada, e outro programa com o mesmo nome de comando conta como o software. A versão vem do `dpkg`, do `flatpak`, do `snap`, do `Info.plist` do `.app` ou, só nos softwares com `verify.type: command` ou `version_command` no catálogo, de rodar o comando que eles indicam, por até 2 segundos. Nos demais, fica `-`.
 - **`brew`:** não instala versão arbitrária. O `update` só funciona quando a versão mais nova do brew é a do catálogo, e pode precisar de um `brew update` antes (o plugin roda o brew sem auto-update). Se o catálogo troca um software entre `brew` e download, o `install` e o `update` recusam e pedem `mb software remove <software>` antes, para nada da instalação antiga ficar para trás.
 - **`.pkg`:** o `remove` não desinstala. Ele recusa, com a mensagem de que a remoção é manual, e o registro fica.
 - **`.dmg` e `.zip` com `app`:** `~/.local/opt` e `~/Applications` no mesmo sistema de arquivos (veja acima).
@@ -468,7 +472,20 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
   | Ubuntu 24.04 | `4.9.3+ds1-1ubuntu0.2`, o pacote do próprio Ubuntu |
 
   Em outras versões do Ubuntu, fica `unavailable`. No Ubuntu, o `apt-get` baixa as dependências do repositório da máquina, e o `apt upgrade` também atualiza o pacote. No macOS, os containers rodam numa máquina virtual, que o `install` oferece criar e iniciar (`podman machine init --now`, veja [Comandos de configuração](#comandos-de-configuração)). Um terminal aberto antes da instalação ainda não acha o `podman`: abra outro. O instalador é `.pkg`, então o `remove` não o desinstala nem apaga a máquina virtual. Lá, uma cópia instalada por fora (`brew`) não é reconhecida: o `list` mostra o `podman` como não instalado, e o `install` não pergunta antes.
-- **`podman-desktop`:** é só a interface. No Ubuntu, ele precisa do `podman`, que o `install` oferece como [complemento](#complementos). O `.tar.gz` do Linux não traz atalho para o menu: abra com `podman-desktop`.
+- **`flameshot`:** no Linux, só amd64 (AppImage). Para capturar com uma tecla, associe `flameshot gui` a ela nas configurações do sistema. O AppImage precisa do FUSE, que o Ubuntu Desktop já tem.
+- **`psql` e `mysql`:** só o cliente. No Ubuntu, são os pacotes do próprio Ubuntu, com escopo `system`, porque os projetos não publicam um cliente pronto que sirva para as duas arquiteturas. No macOS (14 ou mais novo), vêm do pacote completo do servidor, em espaço de usuário: o download é grande, mas o único comando que o plugin deixa no `PATH` é o cliente.
+
+  | Máquina | `psql` | `mysql` |
+  |---|---|---|
+  | macOS com Apple Silicon | `19.0` | `8.4.13.1` |
+  | macOS com Intel | `19.0` | `8.4.11` |
+  | Ubuntu 26.04 | `18.7-0ubuntu0.26.04.1` | `8.4.13.1-0ubuntu0.26.04.1` |
+  | Ubuntu 24.04 | `16.16-0ubuntu0.24.04.1` | `8.0.46-0ubuntu0.24.04.6` |
+
+  Em outras versões do Ubuntu, ficam `unavailable`. O `apt upgrade` também atualiza esses pacotes.
+- **`redis-cli`:** no Ubuntu 24.04 ou mais novo, é o pacote oficial da Redis, em espaço de usuário, só com o `redis-cli`. No macOS, é a fórmula `redis` do brew, que traz também o servidor, sem iniciá-lo.
+- **`podman-desktop`:** é só a interface. No Ubuntu, ele precisa do `podman`, que o `install` oferece como [complemento](#complementos).
+- **Atalho no menu de `flameshot`, `podman-desktop` e `postman` (Linux):** o plugin só copia sozinho o atalho de um `.deb`. Nesses três, o `install` oferece criá-lo como [comando de configuração](#comandos-de-configuração). Com `--yes`, ele fica de fora: some `--with-setup`. Quem recusou abre o app pelo terminal. O `update` não cria o atalho: para tê-lo depois, remova e instale de novo. O do `podman-desktop` tem ícone genérico.
 - **Software com `init` (`nvm`):** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info <software>` mostra, a linha a acrescentar uma vez: `[ -f '<dados>/init.sh' ] && . '<dados>/init.sh'`. A cada instalação, `shell/<software>.sh` passa a apontar para a versão nova, e só shells novos a carregam. Os dados da ferramenta ficam fora da pasta da versão (o `nvm` guarda as versões do Node em `~/.nvm`), então sobrevivem ao `update` e ao `remove`.
 - **`source: uv` (`poetry`):** sem o `uv` no `PATH`, a instalação para com a dica `mb software install uv`. O ambiente usa um Python que o `uv` gerencia (em `~/.local/share/uv/python`); se esse Python sair (`uv python uninstall`), o comando quebra, e `mb software update --force <software>` refaz o ambiente. As dependências do pacote são resolvidas na hora: duas instalações da mesma versão podem trazer dependências diferentes.
 - **`pyenv` e `goenv`:** o plugin instala o comando; os shims ainda pedem a linha de `init` no `~/.zshrc` ou `~/.bashrc` (veja a documentação de cada um).
