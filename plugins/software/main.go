@@ -48,7 +48,7 @@ func newService(getenv func(string) string) (*installer.Service, error) {
 		Layout:   layout,
 		Runner:   verify.ExecRunner{},
 		Platform: catalog.Current(),
-		CanSudo:  installer.DefaultCanSudo,
+		CanSudo:  mbkit.Sudo,
 		Log:      mbkit.Log,
 	}, nil
 }

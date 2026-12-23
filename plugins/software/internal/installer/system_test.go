@@ -503,23 +503,6 @@ func TestRemoveSystem_NoSudo_Refused(t *testing.T) {
 	}
 }
 
-func TestIsTerminalFile_RegularFileAndDevNullAreNot(t *testing.T) {
-	t.Parallel()
-	reg, err := os.Create(filepath.Join(t.TempDir(), "f"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reg.Close()
-	null, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer null.Close()
-	if isTerminalFile(reg) || isTerminalFile(null) {
-		t.Fatal("a regular file or /dev/null counted as a terminal")
-	}
-}
-
 func TestInstallSystem_VerifyWithoutSHA256_RefusedBeforeAnything(t *testing.T) {
 	t.Parallel()
 	// A pkg cannot carry a verify at all, so only the deb can hit this gap.

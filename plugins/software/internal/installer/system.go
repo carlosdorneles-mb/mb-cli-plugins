@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -29,38 +27,6 @@ func (e *adminError) Error() string {
 func NeedsAdmin(name string) error { return &adminError{name} }
 
 func (e *adminError) Is(target error) bool { return target == ErrNeedsAdmin }
-
-// DefaultCanSudo reports whether privileged commands can run. A cached or
-// passwordless sudo is enough; otherwise it asks for the password with
-// `sudo -v`, but only when a person can answer (stdin and stderr are
-// terminals). The prompt talks to the terminal directly, so it bypasses the
-// Runner. Later commands use `sudo -n`, which relies on the credentials this
-// caches and can never hang waiting for a password.
-func DefaultCanSudo(ctx context.Context) bool {
-	if _, err := exec.LookPath("sudo"); err != nil {
-		return false
-	}
-	if exec.CommandContext(ctx, "sudo", "-n", "true").Run() == nil {
-		return true
-	}
-	if !isTerminalFile(os.Stdin) || !isTerminalFile(os.Stderr) {
-		return false
-	}
-	cmd := exec.CommandContext(ctx, "sudo", "-v")
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	return cmd.Run() == nil
-}
-
-// isTerminalFile avoids a dependency: a character device is a terminal except
-// /dev/null, which is one too and is what a detached process gets.
-func isTerminalFile(f *os.File) bool {
-	fi, err := f.Stat()
-	if err != nil || fi.Mode()&fs.ModeCharDevice == 0 {
-		return false
-	}
-	null, err := os.Stat(os.DevNull)
-	return err != nil || !os.SameFile(fi, null)
-}
 
 func (s *Service) canSudo(ctx context.Context) bool {
 	return s.CanSudo != nil && s.CanSudo(ctx)

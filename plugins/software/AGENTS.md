@@ -17,7 +17,7 @@ internal/store/      pastas, links, trava e state.json
 internal/fetch/      download por https com sha256
 internal/extract/    tar.gz, zip, .deb e .dmg; todo arquivo é tratado como hostil
 internal/verify/     confere a versão do que foi baixado e roda processos
-internal/mbkit/      perguntas e log pelo mbkit
+internal/mbkit/      perguntas, senha do sudo e log pelo mbkit
 internal/live/       linha de progresso no terminal
 tools/cataloghash/   sha256 de um download, para o catálogo
 ```

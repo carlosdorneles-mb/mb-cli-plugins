@@ -34,7 +34,8 @@ type Service struct {
 	Platform catalog.Platform
 	// OS and OSVersion are the system release, as in catalog.Host.
 	OS, OSVersion string
-	CanSudo       func(context.Context) bool
+	// CanSudo makes sure "sudo -n" can run, asking for the password if it has to.
+	CanSudo func(context.Context) bool
 	// LookPath finds a command in the PATH; nil means exec.LookPath.
 	LookPath func(string) (string, error)
 	Log      func(level, msg string, attrs ...string)
