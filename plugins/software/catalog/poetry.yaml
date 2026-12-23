@@ -2,6 +2,7 @@ name: poetry
 description: Python dependency and packaging manager (installed with uv)
 homepage: https://python-poetry.org
 kind: cli
+companions: [uv]
 recommended: 2.5.3
 versions:
   2.5.3:

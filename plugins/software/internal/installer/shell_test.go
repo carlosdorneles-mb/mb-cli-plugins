@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"software/internal/catalog"
+	"software/internal/store"
 	"software/internal/verify"
 )
 
@@ -124,6 +125,23 @@ func TestInstall_UV_BuildsEnvironmentAndLinksBin(t *testing.T) {
 	if got, err := os.Readlink(link); err != nil || got != filepath.Join(f.layout.Opt, "tool", "1.0.0", "venv", "bin", "tool") {
 		t.Fatalf("link = %q, %v", got, err)
 	}
+}
+
+// Right after uv is installed as a companion, ~/.local/bin may not be on PATH.
+func TestInstall_UV_UsesTheLinkedUV(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.addUV("1.0.0")
+	f.svc.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	st, err := f.layout.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Records["uv"] = store.Record{Name: "uv", Version: "1", Links: []string{"/fake/uv"}}
+	if err := f.layout.SaveState(st); err != nil {
+		t.Fatal(err)
+	}
+	f.mustInstall(Request{Name: "tool"})
 }
 
 func TestInstall_UV_MissingUVInstallsNothing(t *testing.T) {

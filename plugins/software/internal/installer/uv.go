@@ -36,13 +36,16 @@ func planUV(name, version string, ver catalog.Version) (plan, error) {
 }
 
 // stageUV builds the environment in Opt/<name>/.staging-* with the uv on
-// PATH. It returns the staging path, which the caller removes on failure.
+// PATH or, when ~/.local/bin is not there yet, the one this plugin linked. It returns the staging path, which the caller removes on failure.
 func (s *Service) stageUV(ctx context.Context, name string, p plan, optName string) (string, error) {
 	look := s.LookPath
 	if look == nil {
 		look = exec.LookPath
 	}
 	uv, err := look("uv")
+	if err != nil {
+		uv, err = s.CommandPath("uv", "uv")
+	}
 	if err != nil {
 		return "", fmt.Errorf("%s needs uv; install it first (mb software install uv)", name)
 	}
