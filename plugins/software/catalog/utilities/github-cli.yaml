@@ -1,0 +1,40 @@
+name: github-cli
+description: GitHub command-line client (the gh command)
+homepage: https://cli.github.com
+version_command: [gh, --version]
+kind: cli
+recommended: 2.108.0
+versions:
+  2.108.0:
+    source: github
+    artifacts:
+      linux/amd64:
+        url: https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.deb
+        sha256: 76a64c047e63e296c7dc193ec56918dd852b6da8f1dbeeab5e60eb1faed01b7f
+        format: deb
+        bin: [usr/bin/gh]
+        verify:
+          type: dpkg
+      linux/arm64:
+        url: https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_arm64.deb
+        sha256: dc79baf37de1cd59e48ea51176ab2e2f86822da14fc1f7aec7a9c5f6792843ac
+        format: deb
+        bin: [usr/bin/gh]
+        verify:
+          type: dpkg
+      darwin/amd64:
+        url: https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_macOS_amd64.zip
+        sha256: 6cbee34b495083414c5d24539741b1cd0628ac96f8ee1007ca205f1a4a3f50c4
+        format: zip
+        bin: [gh_2.108.0_macOS_amd64/bin/gh]
+        verify:
+          type: command
+          bin: gh
+      darwin/arm64:
+        url: https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_macOS_arm64.zip
+        sha256: 1d64e18a3b08c9c22109179b4c7e71efee59851afdcf36a67f0dbedbb77dc509
+        format: zip
+        bin: [gh_2.108.0_macOS_arm64/bin/gh]
+        verify:
+          type: command
+          bin: gh

@@ -58,6 +58,7 @@ Exemplo com o `jq`, de `1.8.2` para uma versão `X.Y.Z`:
 
    | Software | O que também muda |
    |---|---|
+   | `github-cli` | `bin` do macOS (`gh_<versão>_macOS_<arch>/bin/gh`) |
    | `nvm` | `init` (`nvm-<versão>/nvm.sh`) |
    | `pyenv` | `bin` (`pyenv-<versão>/bin/pyenv`) |
    | `jetbrains-toolbox` | `bin` (`jetbrains-toolbox-<versão>/bin/jetbrains-toolbox`; no arm64, `<versão>-arm64`) |
@@ -153,7 +154,7 @@ O `make catalog-hash` diz o hash do que **você** baixou. A conferência só val
 
 | Software | Onde está o hash oficial |
 |---|---|
-| `bruno`, `dbeaver`, `flameshot`, `goenv`, `jq`, `mockoon`, `podman` (macOS), `podman-desktop`, `uv` | `digest` do arquivo no release do GitHub (comando abaixo) |
+| `bruno`, `dbeaver`, `flameshot`, `github-cli`, `goenv`, `jq`, `mockoon`, `podman` (macOS), `podman-desktop`, `uv` | `digest` do arquivo no release do GitHub (comando abaixo) |
 | `claude-code` | `<versão>/manifest.json`, na mesma pasta base da `url` |
 | `claude-desktop` | [`Packages` do repositório apt](https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages); para arm64, troque `binary-amd64` por `binary-arm64` |
 | `docker-cli` (Ubuntu), `docker-engine` e `containerd` | [`Packages` do repositório apt da Docker](https://download.docker.com/linux/ubuntu/dists/noble/stable/binary-amd64/Packages), pacotes `docker-ce-cli`, `docker-ce` e `containerd.io`; troque `noble` por `resolute` no 26.04 e `binary-amd64` por `binary-arm64` para arm64 |
