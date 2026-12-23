@@ -21,11 +21,11 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
 | `info` | Mostra a descrição, o estado (o mesmo do `list`), a versão instalada, o site e as versões, com as notas `recommended`, `installed`, `revoked` ou o motivo de não servir para esta máquina. No fim, sugere o comando de instalar ou atualizar, quando couber. |
 | `installed` | Lista o que este plugin instalou, com versão, escopo, origem e notas: `pinned` (fixada), `revoked` (versão revogada), `version not in catalog` (a versão saiu do catálogo) e `not in catalog` (o software inteiro saiu). Funciona mesmo com o catálogo quebrado. |
 | `install` (ou `i`) | Instala a versão recomendada. `--version` instala outra versão do catálogo e a **fixa**: `update` deixa de mexer nela (veja [Versão fixada (pin)](#versão-fixada-pin)). Se já existe uma cópia instalada por fora, pergunta antes (veja [Cópia instalada por fora](#cópia-instalada-por-fora)). |
-| `update` (ou `up`) | Atualiza um software, ou todos os instalados, para a versão recomendada. Sem `--force`, quem já está na versão fica como está. Versão revogada é trocada mesmo se estava fixada. |
+| `update` (ou `up`) | Atualiza um software, ou todos os que o plugin instalou, para a versão recomendada. Um pacote `.deb` do sistema instalado por fora também pode ser atualizado, pelo nome ou respondendo à pergunta do `update` sem nome (veja [Atualizar uma cópia de fora](#atualizar-uma-cópia-de-fora)). Sem `--force`, quem já está na versão fica como está. Versão revogada é trocada mesmo se estava fixada. |
 | `update --force` | Baixa e reinstala mesmo na versão atual, e também atualiza software fixado, que deixa de ser fixado. |
 | `remove` (ou `rm`) | Desinstala. O `mb` pede confirmação (`--yes` pula). |
 
-O `info`, o `install` e o `remove` sem nome abrem uma lista com busca para escolher: o `info` mostra os softwares do `list`, o `install` só os que ainda não estão instalados e o `remove` só os instalados (a confirmação do `mb` vem antes da escolha). <kbd>Esc</kbd> cancela e sai com `130`. Sem terminal ou com `--no-interactive`, a falta do nome é erro. O `update` sem nome continua atualizando todos.
+O `info`, o `install` e o `remove` sem nome abrem uma lista com busca para escolher: o `info` mostra os softwares do `list`, o `install` só os que ainda não estão instalados e o `remove` só os instalados (a confirmação do `mb` vem antes da escolha). <kbd>Esc</kbd> cancela e sai com `130`. Sem terminal ou com `--no-interactive`, a falta do nome é erro. O `update` sem nome atualiza todos os do plugin.
 
 ## Exemplos
 
@@ -46,7 +46,7 @@ O `mb software list` aceita estas flags:
 
 | Flag | O que faz |
 |---|---|
-| `--all` | Inclui os softwares sem versão para esta máquina (`unavailable`) e os ocultos (`hidden`). |
+| `--all` | Inclui os softwares sem versão para esta máquina (`unavailable`), os ocultos (`hidden`) e os que o plugin só atualiza e não estão na máquina (`update only`). |
 | `--kind` | Mostra só um tipo: `cli` ou `app`. Sem o valor (`--kind`), o `mb` pergunta qual, em terminal. Um `mb` mais antigo, sem essa pergunta, responde com erro de uso (`2`). |
 | `--installed` | Mostra só o que está na máquina, instalado pelo plugin ou por fora. |
 | `--missing` | Mostra só o que falta. |
@@ -66,10 +66,11 @@ A coluna `STATUS` mostra o estado:
 | `downgrade available` | O catálogo voltou a recomendada para uma versão mais antiga que a instalada, e o `update` vai para ela. |
 | `needs sudo` | Não está instalado, e instalar pede administrador. Também aparece depois dos dois estados acima (`update available, needs sudo`). O `list` não confere se a sua conta tem. |
 | `installed outside mb` | O plugin achou uma cópia instalada de outro jeito (`apt`, `brew`, à mão). A coluna `INSTALLED` traz a versão dela, ou `-` se não der para saber, e o `info` mostra onde ela está (veja [Limites conhecidos](#limites-conhecidos)). |
-| `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. Atualize pela ferramenta que a instalou, porque o `update` não mexe nela. |
+| `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. Se for um pacote `.deb` do sistema, o `update` pode [assumi-la](#atualizar-uma-cópia-de-fora); se não, atualize pela ferramenta que a instalou. |
 | `newer, installed outside mb` | Essa cópia é mais nova que a recomendada. |
 | `ok, missing <software>` | O software está instalado pelo plugin, mas falta um complemento dele (veja [Complementos](#complementos)). Também aparece depois de outros estados. |
 | `not installed, hidden` | O software é oculto e só aparece com `--all` enquanto não está instalado. |
+| `not installed, update only` | O plugin só atualiza este software, e a máquina não o tem. Só aparece com `--all`. |
 | `pinned, not in catalog` | A versão instalada está fixada e saiu do catálogo. `mb software update --force <software>` leva para a recomendada. |
 | `unavailable` | Nenhuma versão serve para esta máquina (sem download para ela, ou limitada pelo campo `os`). |
 
@@ -89,6 +90,7 @@ Em terminal, `ok` sai em verde, `unavailable` em cinza e o que pede atenção em
 | `pinned` | `true` se a versão está fixada. |
 | `outdated` | `true` se entra no `--outdated`. |
 | `hidden` | `true` se o software é oculto. |
+| `update_only` | `true` se o plugin só atualiza o software, sem instalar. |
 | `companions` | Os complementos: um array de `{"name", "installed"}`, vazio se não houver. |
 | `status` | O texto da coluna `STATUS`, para mostrar a uma pessoa. Pode mudar de redação: em script, use os outros campos. |
 
@@ -98,17 +100,44 @@ mb software list --outdated --json | mbkit json query -r '.[].name'
 
 ## Cópia instalada por fora
 
-O plugin nunca altera nem remove o que foi instalado de outro jeito. Ao rodar `mb software install` num software que já está na máquina por fora:
+O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote `.deb` do sistema quando você pede ou confirma. Ao rodar `mb software install` num software que já está na máquina por fora:
 
 | Onde está a cópia | O que acontece |
 |---|---|
 | Flatpak, snap, `/usr/bin`, `/Applications`, `~/.nvm` | O `install` pergunta antes de baixar, porque ficariam duas cópias. `--yes` pula a pergunta. |
 | `~/.local/bin` ou `~/Applications` | O `install` para antes de baixar e pede para mover o que está lá. `--yes` não muda isso. |
-| Pacote `.deb` de um software com escopo `system` | Não pergunta: o `apt-get` atua sobre o mesmo pacote. |
+| Pacote `.deb` de um software com escopo `system` | Não pergunta: o `apt-get` atua sobre o mesmo pacote, sem segunda cópia. |
 
 - Responder não sai com `1`, e <kbd>Esc</kbd> com `130`, sem instalar nada. Sem terminal ou com `--no-interactive`, é erro (`1`), a menos que tenha `--yes`.
 - Com duas cópias, cada uma é atualizada pela ferramenta que a instalou, e o `list` passa a mostrar só a do plugin. Se for um comando, vale a que vier primeiro no `PATH`.
 - Para trocar em vez de duplicar, remova antes a cópia antiga pela ferramenta que a instalou (`flatpak uninstall`, por exemplo).
+
+### Atualizar uma cópia de fora
+
+`mb software update <software>` também serve para um software que o plugin não instalou, se ele for um pacote `.deb` de escopo `system` (`docker-desktop`, `psql`):
+
+| A cópia de fora | O que o `update <software>` faz |
+|---|---|
+| Pacote `.deb` do sistema, mais antigo que a recomendada | Atualiza com `sudo` e passa a registrar o software como do plugin. |
+| Pacote `.deb` do sistema, na mesma versão | Nada. `--force` reinstala e registra. |
+| Pacote `.deb` do sistema, mais novo | Nada, mesmo com `--force`. |
+| Qualquer outra (Flatpak, snap, `brew`, `.app`, à mão) | Recusa com `1`: seria uma segunda cópia. Atualize pela ferramenta que a instalou. |
+
+- Depois de assumido, o software aparece no `installed` e entra no `update` sem nome.
+- O `remove` de um pacote que já estava na máquina só esquece o registro (`forgot psql (package postgresql-client-16 left in place)`). O pacote continua instalado. Isso vale também para quem usou o `install`.
+- O `update` sem nome atualiza os do plugin e, se houver pacotes `.deb` de fora desatualizados, mostra quais são e pergunta uma vez:
+
+  ```console
+  $ mb software update
+  jq is already at 1.8.2
+
+  These system packages were installed outside mb and are outdated:
+    docker-desktop 4.98.0-245422 -> 4.99.0
+  Update them too?
+  ```
+
+  Sim atualiza e registra todos. Não deixa como estão, e a pergunta volta no próximo `update`. <kbd>Esc</kbd> sai com `130`; o que já foi atualizado fica. Sem terminal ou com `--no-interactive`, eles não são atualizados, e um aviso traz o comando de cada um.
+- A comparação usa só os números da versão, como no `list`: `16.16-0ubuntu0.24.04.0` e `16.16-0ubuntu0.24.04.1` contam como iguais.
 
 ## Complementos
 
@@ -306,6 +335,7 @@ versions:
 | `companions` | Opcional: nomes de outros softwares do catálogo de que este depende para funcionar (`[podman]`). Pode ficar no software, na versão ou no artefato. Veja [Declarar complementos](#declarar-complementos). |
 | `setup` | Opcional: comandos de configuração, antes ou depois de instalar, atualizar e remover. Pode ficar no software, na versão ou no artefato. Veja [Declarar configuração](#declarar-configuração). |
 | `hidden` | Opcional: `true` tira o software do `list`, das listas de escolha e do <kbd>Tab</kbd> enquanto ele não está instalado. Os comandos continuam aceitando o nome, então não serve para impedir a instalação: para isso, use `revoked`. |
+| `update_only` | Opcional: `true` para um software que já vem nas máquinas. O `update <software>` atualiza a cópia que existe, e o `install` recusa. Ele fica fora do `list` de quem não o tem. Todos os artefatos têm de ser `.deb` de escopo `system`, e ele não pode ser complemento de outro. |
 | `recommended` | No software, a versão recomendada (obrigatório). Num artefato, `recommended: true` torna aquela versão a recomendada só naquela plataforma, no lugar da do software, mesmo sendo mais nova que ela. No máximo uma versão por plataforma, e não pode ser `revoked`. |
 | `format: pkg` | Só com `scope: system`. |
 | `verify` | Opcional: confere se o arquivo baixado é mesmo a versão do catálogo; se não for, a instalação é cancelada. Pode ficar na versão ou no artefato, e o do artefato vence. Use no artefato quando os formatos mudam entre os sistemas (`dpkg` no `.deb`, `plist` no `.dmg`). Não confunda com `version_command`, que lê a versão de uma cópia instalada por fora e nunca cancela nada. |
@@ -457,7 +487,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
 - **`.dmg` e `.zip` com `app`:** `~/.local/opt` e `~/Applications` no mesmo sistema de arquivos (veja acima).
 - **`update --force`:** não passa pela confirmação do `mb` (veja [Confirmação](#confirmação)).
 - **Escopo `system`:** só `.deb` e `.pkg`, sempre com `sha256`, e pede `sudo`. Se a conta não tem administrador, o comando diz isso e nada muda.
-- **`remove` de escopo `system`:** roda `sudo dpkg -r <pacote>`. Se outro pacote depende dele, o `dpkg` recusa, nada é removido e o registro fica; o plugin nunca remove os dependentes.
+- **`remove` de escopo `system`:** roda `sudo dpkg -r <pacote>`, menos se o pacote já estava na máquina antes do plugin: aí só esquece o registro. Se outro pacote depende dele, o `dpkg` recusa, nada é removido e o registro fica; o plugin nunca remove os dependentes.
 - **`docker-desktop`:** é o Docker Desktop, com escopo `user` no macOS (`.dmg`) e `system` no Linux (`.deb`, só amd64). O `.deb` depende do `docker-ce-cli`: sem o [repositório apt da Docker](https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository) configurado, o `apt-get` recusa e nada muda.
 - **`claude-desktop`:** só Linux (beta), escopo `system`. O pacote registra o repositório apt da Anthropic, e daí em diante o `apt upgrade` também o atualiza. Se o sistema já tem uma versão mais nova que a do catálogo, o `update` a mantém; `--force` ou `--version` voltam para a do catálogo. No macOS o único download é um endereço sem versão, que não dá para fixar com `sha256`.
 - **`claude-code`:** o binário se atualiza sozinho e pode criar o próprio `~/.local/bin/claude`. Se esse link já existe e não é do plugin, a instalação para antes de baixar. Para o plugin controlar a versão, use `DISABLE_AUTOUPDATER=1`.

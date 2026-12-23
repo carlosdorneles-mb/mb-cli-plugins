@@ -52,7 +52,7 @@ func orDash(s string) string {
 
 const (
 	statusOutside = "installed outside mb"
-	// Not "update available": mb software update leaves these copies alone.
+	// Not "update available": these copies are only updated once the person agrees.
 	statusOutsideOld = "outdated, " + statusOutside
 	statusOutsideNew = "newer, " + statusOutside
 )
@@ -108,6 +108,9 @@ func (s state) label(sw catalog.Software) string {
 	if sw.Hidden && s.by == "" {
 		label += ", hidden"
 	}
+	if sw.UpdateOnly && s.by == "" {
+		label += ", update only"
+	}
 	return label
 }
 
@@ -124,6 +127,19 @@ func (s state) color() string {
 	}
 	return statusColor(s.status)
 }
+
+// systemPackage is the Debian package of a copy from outside. An update of it
+// takes over that same copy; any other kind would end up as a second one.
+func (s state) systemPackage() string {
+	name, _ := strings.CutPrefix(s.outside, installer.PackagePrefix)
+	if name == s.outside {
+		return ""
+	}
+	return name
+}
+
+// unlisted keeps the software out of the lists while it is not on the machine.
+func unlisted(sw catalog.Software) bool { return sw.Hidden || sw.UpdateOnly }
 
 // outdated leaves out a pinned version, which is behind on purpose, and a
 // downgrade.
@@ -184,7 +200,7 @@ func listStatus(sw catalog.Software, target string, plat catalog.Platform, rec s
 		return status
 	}
 	if !installed {
-		if system {
+		if system && !sw.UpdateOnly {
 			return "needs sudo"
 		}
 		return "not installed"
@@ -236,17 +252,19 @@ func InstalledState(_ context.Context, e Env, args []string, withCatalog bool) e
 	return tw.Flush()
 }
 
-// Complete returns the candidates for the argument named target. Only the
-// software argument completes; anything else yields none. A hidden software
-// shows up once it is installed.
-func Complete(e Env, target string) []string {
+// Complete returns the candidates of command for the argument named target.
+// Only the software argument completes; anything else yields none. A hidden
+// software shows up once it is installed. An update_only one always does,
+// except to install: the TAB does not look for copies from outside.
+func Complete(e Env, command, target string) []string {
 	if target != "software" {
 		return nil
 	}
 	st, _ := e.Svc.Layout.LoadState() // the TAB never shows an error
 	return slices.DeleteFunc(sortedNames(e.Svc.Catalog), func(name string) bool {
 		_, installed := st.Records[name]
-		return e.Svc.Catalog[name].Hidden && !installed
+		sw := e.Svc.Catalog[name]
+		return !installed && (sw.Hidden || sw.UpdateOnly && command == "install")
 	})
 }
 

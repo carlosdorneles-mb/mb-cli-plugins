@@ -364,10 +364,10 @@ func TestComplete_SoftwareNames(t *testing.T) {
 	t.Parallel()
 	cat := map[string]catalog.Software{"b": {}, "a": {}, "c": {}}
 	f := newFixture(t, cat)
-	if got := Complete(f.env(), "software"); !reflect.DeepEqual(got, []string{"a", "b", "c"}) {
+	if got := Complete(f.env(), "info", "software"); !reflect.DeepEqual(got, []string{"a", "b", "c"}) {
 		t.Fatalf("got %v", got)
 	}
-	if got := Complete(f.env(), "other"); len(got) != 0 {
+	if got := Complete(f.env(), "info", "other"); len(got) != 0 {
 		t.Fatalf("unknown target = %v, want none", got)
 	}
 }

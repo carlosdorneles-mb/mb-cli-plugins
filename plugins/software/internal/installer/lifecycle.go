@@ -55,10 +55,15 @@ func systemRecordError(name string) error {
 }
 
 // UpdateHooks run around each software that moves to another version. An error
-// of Before leaves that software as it was.
+// of Before leaves that software as it was. TakeOver is the system package,
+// installed outside this plugin, that the update of one name starts from.
 type UpdateHooks struct {
 	Before, After func(name, version string) error
+	TakeOver      SystemPackage
 }
+
+// SystemPackage is an installed Debian package.
+type SystemPackage struct{ Name, Version string }
 
 // Update moves installed software to the version recommended for this machine; name "" means
 // every installed one. The companions of name that this plugin installed go
@@ -75,7 +80,10 @@ func (s *Service) Update(ctx context.Context, name string, force bool, hooks Upd
 	}
 	names := slices.Sorted(maps.Keys(st.Records))
 	if name != "" {
-		if _, ok := st.Records[name]; !ok {
+		if _, ok := st.Records[name]; !ok && hooks.TakeOver.Name != "" {
+			// In memory only: the install records it once it is done.
+			st.Records[name] = store.Record{Name: name, Version: hooks.TakeOver.Version}
+		} else if !ok {
 			return nil, fmt.Errorf("%s is not installed", name)
 		}
 		if _, ok := s.Catalog[name]; !ok {
@@ -92,7 +100,11 @@ func (s *Service) Update(ctx context.Context, name string, force bool, hooks Upd
 	var results []Result
 	var errs []error
 	for _, n := range names {
-		res, err := s.updateOne(ctx, n, st.Records[n], force && (name == "" || n == name), hooks)
+		req := Request{Name: n, Force: force && (name == "" || n == name)}
+		if n == name {
+			req.TakeOver = hooks.TakeOver.Name
+		}
+		res, err := s.updateOne(ctx, req, st.Records[n], hooks)
 		// A failed setup comes after the update, which is still reported.
 		if err == nil || res.Changed {
 			results = append(results, res)
@@ -120,7 +132,8 @@ func (s *Service) updateTarget(name string, rec store.Record, force bool) string
 	return target
 }
 
-func (s *Service) updateOne(ctx context.Context, name string, rec store.Record, force bool, hooks UpdateHooks) (Result, error) {
+func (s *Service) updateOne(ctx context.Context, req Request, rec store.Record, hooks UpdateHooks) (Result, error) {
+	name, force := req.Name, req.Force
 	sw, ok := s.Catalog[name]
 	if !ok {
 		return Result{Name: name, Version: rec.Version, Skipped: true, Reason: "not in catalog"}, nil
@@ -142,7 +155,7 @@ func (s *Service) updateOne(ctx context.Context, name string, rec store.Record, 
 			return Result{}, err
 		}
 	}
-	res, err := s.Install(ctx, Request{Name: name, Force: force})
+	res, err := s.Install(ctx, req)
 	if err != nil {
 		return res, err
 	}

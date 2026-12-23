@@ -68,6 +68,9 @@ func (s *Service) foundNative(ctx context.Context, sw catalog.Software, version 
 	return Outside{where, s.commandVersion(ctx, where, command)}
 }
 
+// PackagePrefix opens the Where of a copy that is a Debian package.
+const PackagePrefix = "package "
+
 // foundFlatpak asks flatpak, because its apps have no command in the PATH.
 func (s *Service) foundFlatpak(ctx context.Context, id string) Outside {
 	if id == "" || !s.onLinux() {
@@ -182,12 +185,11 @@ func (s *Service) foundPackage(ctx context.Context, name string) Outside {
 	if name == "" || !s.onLinux() {
 		return Outside{}
 	}
-	out, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg-query", Args: []string{"-W", "-f=${db:Status-Status} ${Version}", name}})
-	version, ok := strings.CutPrefix(strings.TrimSpace(out), "installed ")
-	if err != nil || !ok {
+	version := s.installedPackage(ctx, name)
+	if version == "" {
 		return Outside{}
 	}
-	return Outside{"package " + name, oneLine(version)}
+	return Outside{PackagePrefix + name, oneLine(version)}
 }
 
 // foundShell also returns the variable, as NAME=folder, the script is loaded with.

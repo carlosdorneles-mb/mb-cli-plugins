@@ -41,7 +41,7 @@ func pickFilter(getenv func(string) string) (listFilter, error) {
 }
 
 // List prints the catalog with each installed version and status. Software
-// with no download for this machine, or hidden, is left out unless it is installed or
+// with no download for this machine, hidden or update_only, is left out unless it is installed or
 // --all (MB_FLAG_ALL) is given. --kind (MB_FLAG_KIND), --installed, --missing
 // and --outdated keep part of it, --json (MB_OUTPUT) prints it for scripts, and --filter
 // (MB_FLAG_FILTER) lets the person pick one to see its details.
@@ -82,7 +82,7 @@ func List(ctx context.Context, e Env, args []string) error {
 	var shown []catalog.Software
 	var kept []state
 	for i, s := range states {
-		if listed[i].Hidden && !all && s.by == "" {
+		if unlisted(listed[i]) && !all && s.by == "" {
 			continue
 		}
 		if filter.keep(s) {
@@ -164,6 +164,7 @@ type listItem struct {
 	Pinned      bool    `json:"pinned"`
 	Outdated    bool    `json:"outdated"`
 	Hidden      bool    `json:"hidden"`
+	UpdateOnly  bool    `json:"update_only"`
 	Status      string  `json:"status"`
 
 	Companions []listCompanion `json:"companions"`
@@ -188,7 +189,7 @@ func listJSON(w io.Writer, shown []catalog.Software, states []state) error {
 		items[i] = listItem{
 			Name: sw.Name, Description: sw.Description, Kind: sw.Kind, Homepage: orNull(sw.Homepage),
 			Recommended: s.target, Version: orNull(s.version), InstalledBy: orNull(s.by),
-			Location: orNull(s.outside), Pinned: s.pinned, Outdated: s.outdated(), Hidden: sw.Hidden, Status: s.label(sw),
+			Location: orNull(s.outside), Pinned: s.pinned, Outdated: s.outdated(), Hidden: sw.Hidden, UpdateOnly: sw.UpdateOnly, Status: s.label(sw),
 			Companions: make([]listCompanion, len(s.companions)),
 		}
 		for j, c := range s.companions {

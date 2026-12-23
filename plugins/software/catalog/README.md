@@ -95,6 +95,7 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
    - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplos: `podman.yaml` e, com script, `postman.yaml`). Veja [Declarar configuração](../README.md#declarar-configuração).
    - Os dois podem ficar também numa versão ou num artefato, quando mudam entre eles. Veja [Por versão ou por plataforma](../README.md#por-versão-ou-por-plataforma).
    - `hidden: true`: é só uma peça de outro e não faz sentido sozinho.
+   - `update_only: true`: já vem instalado nas máquinas, e o plugin só deve atualizar. Exige `.deb` de escopo `system`. Veja [Atualizar uma cópia de fora](../README.md#atualizar-uma-cópia-de-fora).
 8. Gere e confira o `sha256` de cada plataforma, como em [Atualizar a versão](#atualizar-a-versão).
 9. Acrescente o nome à lista do início do [README do plugin](../README.md) e, se houver alguma restrição, a [Limites conhecidos](../README.md#limites-conhecidos).
 10. Siga [Validar e publicar](#validar-e-publicar).

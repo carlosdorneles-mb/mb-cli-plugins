@@ -224,7 +224,7 @@ func TestHidden_ShowsUpOnceInstalled(t *testing.T) {
 	if out, err := listWith(t, f, "MB_FLAG_ALL=1"); err != nil || !strings.Contains(out, "not installed, hidden") {
 		t.Errorf("list --all = %q, %v", out, err)
 	}
-	if got := slices.Concat(Complete(f.env(), "software"), offered(f.env(), store.State{}, true)); len(got) != 0 {
+	if got := slices.Concat(Complete(f.env(), "info", "software"), offered(context.Background(), f.env(), store.State{}, true)); len(got) != 0 {
 		t.Errorf("offered %v", got)
 	}
 	f.out.Reset()
@@ -236,7 +236,7 @@ func TestHidden_ShowsUpOnceInstalled(t *testing.T) {
 	if out, err := listWith(t, f); err != nil || !strings.Contains(out, "secret") {
 		t.Errorf("installed: list = %q, %v", out, err)
 	}
-	if got := Complete(f.env(), "software"); !reflect.DeepEqual(got, []string{"secret"}) {
+	if got := Complete(f.env(), "info", "software"); !reflect.DeepEqual(got, []string{"secret"}) {
 		t.Errorf("installed: complete = %v", got)
 	}
 }

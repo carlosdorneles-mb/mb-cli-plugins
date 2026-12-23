@@ -180,7 +180,7 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 	}
 
 	var install verify.Cmd
-	pkg := ""
+	pkg, preexisting := "", prev.Preexisting
 	switch p.art.Format {
 	case "deb":
 		out, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg-deb", Args: []string{"-f", file.Path, "Package"}})
@@ -191,6 +191,11 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 		if !aptPackageRe.MatchString(pkg) {
 			return res, fmt.Errorf("%s %s: invalid package name %q in the .deb", name, p.version, pkg)
 		}
+		// Another package would go in next to the one it should replace.
+		if req.TakeOver != "" && req.TakeOver != pkg {
+			return res, fmt.Errorf("%s %s is the package %s, not the installed %s", name, p.version, pkg, req.TakeOver)
+		}
+		preexisting = preexisting || !had && s.installedPackage(ctx, pkg) != ""
 		args := []string{"apt-get", "install", "-y"}
 		if have := s.newerInstalled(ctx, pkg, p.version); have != "" {
 			// apt moved the package past the catalog, through a repository of
@@ -238,7 +243,8 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 	st.Records[name] = store.Record{
 		Name: name, Version: p.version, Previous: previous, Scope: "system",
 		Source: p.ver.Source, Pinned: req.Pin, Package: pkg, Format: p.art.Format,
-		Companion: isCompanion(prev, had, req),
+		Companion:   isCompanion(prev, had, req),
+		Preexisting: preexisting,
 	}
 	if err := s.Layout.SaveState(st); err != nil {
 		return res, fmt.Errorf("%s %s IS installed on the system but was not recorded (save state: %w); "+
@@ -252,16 +258,25 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 // newerInstalled returns the installed version of pkg when dpkg orders it
 // after version, and "" when it is absent, not newer or unknown.
 func (s *Service) newerInstalled(ctx context.Context, pkg, version string) string {
+	have := s.installedPackage(ctx, pkg)
+	if have == "" {
+		return ""
+	}
+	if _, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg", Args: []string{"--compare-versions", have, "gt", version}}); err != nil {
+		return ""
+	}
+	return have
+}
+
+// installedPackage returns the version of pkg on the system, "" when absent.
+func (s *Service) installedPackage(ctx context.Context, pkg string) string {
 	out, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg-query", Args: []string{"-W", "-f=${db:Status-Status} ${Version}", pkg}})
 	if err != nil {
 		return ""
 	}
 	// A removed package keeps its version, with the status config-files.
-	have, ok := strings.CutPrefix(strings.TrimSpace(out), "installed ")
-	if !ok || have == "" {
-		return ""
-	}
-	if _, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg", Args: []string{"--compare-versions", have, "gt", version}}); err != nil {
+	have, _ := strings.CutPrefix(strings.TrimSpace(out), "installed ")
+	if have == strings.TrimSpace(out) {
 		return ""
 	}
 	return have

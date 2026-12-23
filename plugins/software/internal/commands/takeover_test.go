@@ -1,0 +1,140 @@
+package commands
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"software/internal/catalog"
+	"software/internal/installer"
+	"software/internal/mbkit"
+	"software/internal/store"
+)
+
+// withSystem has the update_only tool, as a system package whose installed
+// version is have, "" for none.
+func withSystem(t *testing.T, have string) *fixture {
+	t.Helper()
+	v := catalog.Version{Source: "url", Artifacts: map[catalog.Platform]catalog.Artifact{plat: {URL: "https://example.com/tool_2_amd64.deb", Format: "deb", SHA256: strings.Repeat("0", 64)}}}
+	tool := sw("tool", "app", "system", "2", map[string]catalog.Version{"2": v})
+	tool.UpdateOnly = true
+	f := newFixture(t, map[string]catalog.Software{"tool": tool})
+	if have != "" {
+		f.runner.out = "installed " + have
+	}
+	return f
+}
+
+func TestTakeOver_OnlyAnOlderSystemPackage(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, have, force, pkg, out, err string
+		user                             bool
+	}{
+		{name: "older", have: "1-1", pkg: "tool"},
+		{name: "same", have: "2-1", out: "tool is already at 2-1 (installed outside mb)\n"},
+		{name: "same, forced", have: "2-1", force: "1", pkg: "tool"},
+		{name: "newer, forced", have: "3", force: "1", out: "tool is already at 3 (newer, installed outside mb)\n"},
+		{name: "absent"},
+		{name: "not a package", user: true, err: "tool was installed outside mb (/bin/sh); update it with the tool that installed it"},
+	} {
+		f := withSystem(t, c.have)
+		if c.user {
+			f.svc.Catalog = map[string]catalog.Software{"tool": sw("tool", "cli", "user", "2", map[string]catalog.Version{"2": ver(plat)})}
+			// It needs a path that exists.
+			f.svc.LookPath = func(string) (string, error) { return "/bin/sh", nil }
+		}
+		from, done, err := takeOver(context.Background(), f.withEnv(map[string]string{"MB_FLAG_FORCE": c.force}), "tool")
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if from.Name != c.pkg || done != (c.out != "") || f.out.String() != c.out || got != c.err {
+			t.Errorf("%s: from = %+v, done = %v, out = %q, err = %q", c.name, from, done, f.out.String(), got)
+		}
+	}
+}
+
+func TestUpdateOnly_NeverInstalls(t *testing.T) {
+	t.Parallel()
+	f := withSystem(t, "1")
+	err := Install(context.Background(), f.withEnv(map[string]string{"MB_FLAG_YES": "1"}), []string{"tool"})
+	if err == nil || !strings.HasSuffix(err.Error(), "run: mb software update tool") {
+		t.Errorf("err = %v", err)
+	}
+	if got := Complete(f.env(), "install", "software"); len(got) != 0 {
+		t.Errorf("install completes %v", got)
+	}
+	if got := Complete(f.env(), "update", "software"); !slices.Equal(got, []string{"tool"}) {
+		t.Errorf("update completes %v", got)
+	}
+}
+
+func TestUpdateOnly_ShowsUpOnlyWhereItIs(t *testing.T) {
+	t.Parallel()
+	for have, shown := range map[string]bool{"": false, "1": true} {
+		f := withSystem(t, have)
+		out, err := listWith(t, f)
+		if err != nil || strings.Contains(out, "tool") != shown {
+			t.Errorf("have %q: list = %q, %v", have, out, err)
+		}
+		if got := offered(context.Background(), f.env(), store.State{}, true); (len(got) == 1) != shown {
+			t.Errorf("have %q: info offers %v", have, got)
+		}
+		if got := offered(context.Background(), f.env(), store.State{}, false); len(got) != 0 {
+			t.Errorf("have %q: install offers %v", have, got)
+		}
+		if out, _ := listWith(t, f, "MB_FLAG_ALL=1"); !shown && !strings.Contains(out, "not installed, update only") {
+			t.Errorf("list --all = %q", out)
+		}
+		f.out.Reset()
+		if err := Info(context.Background(), f.env(), []string{"tool"}); err != nil || strings.Contains(f.out.String(), "mb software update tool") != shown {
+			t.Errorf("have %q: info = %q, %v", have, f.out.String(), err)
+		}
+	}
+}
+
+func TestUpdateAll_AsksAboutOutdatedPackagesFromOutside(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, have string
+		answer     error
+		asked      bool
+		tried      bool
+		warned     bool
+		canceled   bool
+		out        string
+	}{
+		// Without sudo here, trying shows up as the refusal of the install.
+		{name: "yes", have: "1", asked: true, tried: true},
+		{name: "no", have: "1", answer: mbkit.ErrDeclined, asked: true},
+		{name: "escape", have: "1", answer: mbkit.ErrCanceled, asked: true, canceled: true},
+		{name: "no terminal", have: "1", answer: mbkit.ErrNoTerminal, asked: true, warned: true},
+		{name: "up to date", have: "2", out: "No software installed.\n"},
+		{name: "absent", out: "No software installed.\n"},
+	} {
+		f := withSystem(t, c.have)
+		f.svc.CanSudo = nil
+		var warning string
+		f.svc.Log = func(level, msg string, _ ...string) {
+			if level == "warn" {
+				warning = msg
+			}
+		}
+		e, asked := f.env(), false
+		e.Confirm = func(context.Context, string) error { asked = true; return c.answer }
+		err := Update(context.Background(), e, nil)
+		if asked != c.asked || errors.Is(err, installer.ErrNeedsAdmin) != c.tried || errors.Is(err, mbkit.ErrCanceled) != c.canceled ||
+			!c.tried && !c.canceled && err != nil || f.out.String() != c.out {
+			t.Errorf("%s: asked = %v, err = %v, out = %q", c.name, asked, err, f.out.String())
+		}
+		if (warning == "tool was not updated; run: mb software update tool") != c.warned {
+			t.Errorf("%s: warning = %q", c.name, warning)
+		}
+		if asked && !strings.Contains(f.errb.String(), "  tool 1 -> 2\n") {
+			t.Errorf("%s: shown = %q", c.name, f.errb.String())
+		}
+	}
+}

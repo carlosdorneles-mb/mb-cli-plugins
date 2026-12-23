@@ -107,6 +107,8 @@ func validateExtras(cat map[string]Software, s Software) []error {
 				add("companion %q is repeated", c)
 			case !ok:
 				add("companion %q is not in the catalog", c)
+			case other.UpdateOnly:
+				add("companion %q is update_only, so it cannot be installed", c)
 			case len(other.AllCompanions()) != 0:
 				// One level only, so install and remove never walk a chain.
 				add("companion %q has companions of its own", c)

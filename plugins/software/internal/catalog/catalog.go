@@ -95,7 +95,10 @@ type Software struct {
 	Flatpak string `yaml:"flatpak"`
 	// Hidden keeps it out of the lists until it is installed; every command
 	// still takes its name.
-	Hidden      bool               `yaml:"hidden"`
+	Hidden bool `yaml:"hidden"`
+	// UpdateOnly is for a software the machines already come with: mb updates
+	// the system package and never brings it to a machine without it.
+	UpdateOnly  bool               `yaml:"update_only"`
 	Kind        string             `yaml:"kind"`
 	Scope       string             `yaml:"scope"`
 	Recommended string             `yaml:"recommended"`
@@ -244,6 +247,18 @@ func Validate(s Software) []error {
 		if !ValidVersion(n) {
 			add("invalid version name %q", n)
 			continue
+		}
+		if s.UpdateOnly {
+			// Only the system package is the same copy the machine came with.
+			ver := s.Versions[n]
+			if len(ver.Artifacts) == 0 {
+				add("version %s: update_only needs a deb of scope system", n)
+			}
+			for _, p := range sortedKeys(ver.Artifacts) {
+				if a := ver.Artifacts[p]; a.Format != "deb" || s.artifactScope(a) != "system" {
+					add("version %s: artifact %s: update_only needs a deb of scope system", n, p)
+				}
+			}
 		}
 		for _, e := range validateVersion(s, scope, s.Versions[n]) {
 			errs = append(errs, fmt.Errorf("%s: version %s: %w", s.Name, n, e))

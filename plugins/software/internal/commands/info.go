@@ -18,7 +18,7 @@ func Info(ctx context.Context, e Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	name, err := nameArg(ctx, e, "info", args, offered(e, st, true))
+	name, err := nameArg(ctx, e, "info", args, offered(ctx, e, st, true))
 	if err != nil {
 		return err
 	}
@@ -88,6 +88,12 @@ func Info(ctx context.Context, e Env, args []string) error {
 	}
 	b.WriteString("\n" + versionTable(sw, host, target, rec.Version, e.Color))
 	next, command := nextStep(name, status, rec, installed)
+	switch {
+	case status == statusOutsideOld && current.systemPackage() != "":
+		next, command = "Update", "mb software update "+name
+	case sw.UpdateOnly && current.by == "":
+		next, command = "", ""
+	}
 	if missing := current.missing(); command == "" && len(missing) > 0 {
 		next, command = "Install", "mb software install "+missing[0]
 	}

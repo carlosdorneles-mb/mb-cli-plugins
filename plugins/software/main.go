@@ -130,7 +130,7 @@ func complete(getenv func(string) string, args []string, stdout io.Writer) {
 	var pick func(commands.Env) []string
 	switch args[0] {
 	case "install", "info", "update":
-		pick = func(e commands.Env) []string { return commands.Complete(e, getenv("MB_COMPLETE")) }
+		pick = func(e commands.Env) []string { return commands.Complete(e, args[0], getenv("MB_COMPLETE")) }
 	case "remove":
 		// Only an installed software can be removed.
 		pick = func(e commands.Env) []string {

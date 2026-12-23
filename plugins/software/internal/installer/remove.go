@@ -19,7 +19,7 @@ import (
 // Remove uninstalls name and forgets it. Files go first and the record last,
 // so a failure leaves the record and running remove again finishes the job;
 // a file that is already gone is not an error. Changed is false when only
-// the record was dropped (a brew formula that was there before us).
+// the record was dropped (a formula or a package that was there before us).
 func (s *Service) Remove(ctx context.Context, name string) (Result, error) {
 	if !catalog.ValidName(name) {
 		return Result{}, fmt.Errorf("invalid software name %q", name)
@@ -40,6 +40,8 @@ func (s *Service) Remove(ctx context.Context, name string) (Result, error) {
 
 	res := Result{Name: name, Version: rec.Version, Changed: true}
 	switch {
+	case rec.Scope == "system" && rec.Preexisting:
+		res.Changed, res.Reason = false, "package "+oneLine(rec.Package)+" left in place"
 	case rec.Scope == "system":
 		err = s.removeSystem(ctx, name, rec)
 	case rec.Source == "brew":

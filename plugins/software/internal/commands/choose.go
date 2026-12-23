@@ -35,14 +35,19 @@ func nameArg(ctx context.Context, e Env, command string, args, options []string)
 
 // offered lists the software that runs on this machine, plus the installed
 // ones when withInstalled is set and without them otherwise. A hidden one shows
-// up only once it is installed.
-func offered(e Env, st store.State, withInstalled bool) []string {
+// up only once it is installed, and an update_only one only to someone who has
+// it, installed by this plugin or not, and never to be installed.
+func offered(ctx context.Context, e Env, st store.State, withInstalled bool) []string {
 	host := e.Svc.CurrentHost()
 	var names []string
 	for _, name := range sortedNames(e.Svc.Catalog) {
 		_, installed := st.Records[name]
 		_, runs := e.Svc.Catalog[name].RecommendedFor(host)
-		if installed && withInstalled || runs && !installed && !e.Svc.Catalog[name].Hidden {
+		show := runs && !installed && !unlisted(e.Svc.Catalog[name])
+		if sw := e.Svc.Catalog[name]; withInstalled && runs && !installed && sw.UpdateOnly {
+			show = ownState(ctx, e, st, sw).by != ""
+		}
+		if installed && withInstalled || show {
 			names = append(names, name)
 		}
 	}

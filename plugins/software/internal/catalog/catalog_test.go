@@ -771,3 +771,27 @@ func TestValidate_VerifyFitsTheDownload(t *testing.T) {
 		}
 	}
 }
+
+func TestValidate_UpdateOnlyNeedsASystemDeb(t *testing.T) {
+	t.Parallel()
+	const want = "update_only needs a deb of scope system"
+	for _, c := range []struct {
+		ver   Version
+		scope string
+		ok    bool
+	}{
+		{Version{Source: "url", Artifacts: map[Platform]Artifact{"linux/amd64": {Format: "deb"}}}, "system", true},
+		{Version{Source: "url", Artifacts: map[Platform]Artifact{"linux/amd64": {Format: "deb"}}}, "user", false},
+		{Version{Source: "url", Artifacts: map[Platform]Artifact{"darwin/arm64": {Format: "pkg"}}}, "system", false},
+		{Version{Source: "brew", Formula: "a"}, "user", false},
+	} {
+		s := Software{Name: "a", Kind: "app", Scope: c.scope, Recommended: "1", UpdateOnly: true, Versions: map[string]Version{"1": c.ver}}
+		if got := !hasErr(Validate(s), want); got != c.ok {
+			t.Errorf("%+v, scope %s: valid = %v", c.ver, c.scope, got)
+		}
+	}
+	cat := map[string]Software{"a": {Name: "a", Extras: Extras{Companions: []string{"b"}}}, "b": {Name: "b", UpdateOnly: true}}
+	if err := errors.Join(ValidateAll(cat)...); err == nil || !strings.Contains(err.Error(), "is update_only, so it cannot be installed") {
+		t.Errorf("companion: err = %v", err)
+	}
+}

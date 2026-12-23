@@ -51,8 +51,9 @@ type Record struct {
 	// name a later remove passes to dpkg, Format tells deb from pkg.
 	Package string `json:"package,omitempty"`
 	Format  string `json:"format,omitempty"`
-	// Formula is the brew formula; Preexisting marks one that was installed
-	// before this plugin recorded it, so remove must leave it in place.
+	// Formula is the brew formula. Preexisting marks a formula or a system
+	// package that was installed before this plugin recorded it, so remove must
+	// leave it in place.
 	Formula     string `json:"formula,omitempty"`
 	Preexisting bool   `json:"preexisting,omitempty"`
 	// Companion marks one that was installed along with another software, not

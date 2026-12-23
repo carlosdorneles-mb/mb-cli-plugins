@@ -43,10 +43,13 @@ type Service struct {
 // recommended for this machine;
 // Pin is recorded as is, Force reinstalls the same version. Companion says it
 // goes in along with another software; it counts on the first install only.
+// TakeOver is the system package already on the machine that the install must
+// replace: a download with another one is refused.
 type Request struct {
 	Name, Version string
 	Pin, Force    bool
 	Companion     bool
+	TakeOver      string
 }
 
 // Result says which version Install settled on and whether it changed disk.
