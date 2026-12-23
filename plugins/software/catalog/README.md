@@ -80,9 +80,12 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
    ```
 
    No `.deb`, aponte para o arquivo real: link absoluto (`-> /usr/...` na listagem) é recusado. Em `.dmg` e em `.zip` com `.app`, use `app` com o nome do aplicativo, sem `.app`, no lugar de `bin`.
-6. Gere e confira o `sha256` de cada plataforma, como em [Atualizar a versão](#atualizar-a-versão).
-7. Acrescente o nome à lista do início do [README do plugin](../README.md) e, se houver alguma restrição, a [Limites conhecidos](../README.md#limites-conhecidos).
-8. Siga [Validar e publicar](#validar-e-publicar).
+6. Para o `mb software list` reconhecer uma cópia instalada por fora e mostrar a versão dela, preencha o que couber:
+   - `version_command`: o comando que mostra a versão sem abrir janela (`[code, --version]`). Dispensável com `verify.type: command`, que já serve para isso.
+   - `flatpak`: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`), se ele é distribuído por lá.
+7. Gere e confira o `sha256` de cada plataforma, como em [Atualizar a versão](#atualizar-a-versão).
+8. Acrescente o nome à lista do início do [README do plugin](../README.md) e, se houver alguma restrição, a [Limites conhecidos](../README.md#limites-conhecidos).
+9. Siga [Validar e publicar](#validar-e-publicar).
 
 Declare só as plataformas que têm download: `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`. Para um software só de Linux ou só de macOS, veja a seção abaixo.
 

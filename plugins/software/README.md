@@ -8,16 +8,16 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
 
 ## Uso
 
-    mb software list [--all]
-    mb software info <software>
+    mb software list [--all] [--kind <tipo>] [--installed | --missing | --outdated] [--filter | --json]
+    mb software info [software]
     mb software installed
-    mb software install <software> [--version <versão>]
+    mb software install [software] [--version <versão>]
     mb software update [software] [--force]
-    mb software remove <software>
+    mb software remove [software] [--yes]
 
 | Comando | O que faz |
 |---|---|
-| `list` | Mostra os softwares do catálogo que têm versão para esta máquina, e os já instalados: a versão recomendada para ela, a instalada e o estado (`ok`, `not installed`, `installed outside mb`, `outdated, installed outside mb`, `newer, installed outside mb`, `update available`, `downgrade available`, `unavailable`, `needs sudo`, `pinned, not in catalog`). `installed outside mb` quer dizer que o plugin achou uma cópia instalada de outro jeito (`apt`, `brew`, à mão): a coluna `INSTALLED` traz a versão dela, ou `-` se não der para saber, e o `info` mostra onde ela está (veja [Limites conhecidos](#limites-conhecidos)). `outdated, installed outside mb` quer dizer que essa cópia é mais antiga que a recomendada: atualize pela ferramenta que a instalou, porque o `update` não mexe nela. `newer, installed outside mb` é o contrário: a cópia é mais nova que a recomendada. `downgrade available` quer dizer que o catálogo voltou a recomendada para uma versão mais antiga que a instalada, e o `update` vai para ela. `needs sudo` quer dizer que instalar ou atualizar pede administrador; o `list` não confere se a sua conta tem. `unavailable` quer dizer que nenhuma versão serve para esta máquina (sem download para ela, ou limitada pelo campo `os`). `--all` inclui também esses softwares. `--installed` mostra só o que está na máquina, instalado pelo plugin ou por fora, e `--missing`, só o que falta. `--outdated` mostra só os instalados mais antigos que a recomendada, pelo plugin (`update available`) ou por fora (`outdated, installed outside mb`); versão fixada não entra. Os três não se combinam entre si. `--kind cli`, `app` ou `shell` mostra só softwares desse tipo e combina com qualquer outro filtro; sem o valor (`--kind`), o `mb` pergunta qual, em terminal. `--filter` abre a lista com busca, também por versão e estado, e mostra o `info` do escolhido; aceita os filtros acima e precisa de terminal. `--json` vale com qualquer filtro, menos o `--filter` (veja [Lista em JSON](#lista-em-json)). Em terminal, o estado sai em verde (instalado e em dia), amarelo (pede atenção) ou cinza (`unavailable`); em pipe ou com `NO_COLOR`, sem cor. Em terminal que aceita links, o nome abre o site do software. `pinned, not in catalog` quer dizer que a versão instalada está fixada e saiu do catálogo: `update --force <software>` leva para a recomendada. |
+| `list` | Mostra os softwares do catálogo que têm versão para esta máquina, e os já instalados: a versão recomendada para ela, a instalada e o estado (veja [Lista de softwares](#lista-de-softwares)). |
 | `info` | Mostra a descrição, o estado (o mesmo do `list`), a versão instalada, o site e as versões, com as notas `recommended`, `installed`, `revoked` ou o motivo de não servir para esta máquina. No fim, sugere o comando de instalar ou atualizar, quando couber. |
 | `installed` | Lista o que este plugin instalou, com versão, escopo, origem e notas: `pinned` (fixada), `revoked` (versão revogada), `version not in catalog` (a versão saiu do catálogo) e `not in catalog` (o software inteiro saiu). Funciona mesmo com o catálogo quebrado. |
 | `install` | Instala a versão recomendada. `--version` instala outra versão do catálogo e a **fixa**: `update` deixa de mexer nela (veja [Versão fixada (pin)](#versão-fixada-pin)). |
@@ -39,6 +39,39 @@ O `info`, o `install` e o `remove` sem nome abrem uma lista com busca para escol
     mb software update
     mb software update --force jq
     mb software remove jq --yes
+
+## Lista de softwares
+
+O `mb software list` aceita estas flags:
+
+| Flag | O que faz |
+|---|---|
+| `--all` | Inclui os softwares sem versão para esta máquina (`unavailable`). |
+| `--kind` | Mostra só um tipo: `cli`, `app` ou `shell`. Sem o valor (`--kind`), o `mb` pergunta qual, em terminal. Um `mb` mais antigo, sem essa pergunta, responde com erro de uso (`2`). |
+| `--installed` | Mostra só o que está na máquina, instalado pelo plugin ou por fora. |
+| `--missing` | Mostra só o que falta. |
+| `--outdated` | Mostra só os instalados mais antigos que a recomendada, pelo plugin ou por fora. Versão fixada não entra. |
+| `--filter` | Abre a lista com busca, também por versão e estado, e mostra o `info` do escolhido. Precisa de terminal. |
+| `--json` | Imprime a lista para scripts (veja [Lista em JSON](#lista-em-json)). |
+
+`--installed`, `--missing` e `--outdated` não se combinam entre si, nem `--filter` com `--json`. As demais combinações valem.
+
+A coluna `STATUS` mostra o estado:
+
+| Estado | O que quer dizer |
+|---|---|
+| `ok` | Instalado pelo plugin e em dia, ou fixado numa versão do catálogo. |
+| `not installed` | Não está na máquina. |
+| `update available` | A recomendada é mais nova que a instalada, e o `mb software update` vai para ela. |
+| `downgrade available` | O catálogo voltou a recomendada para uma versão mais antiga que a instalada, e o `update` vai para ela. |
+| `needs sudo` | Não está instalado, e instalar pede administrador. Também aparece depois dos dois estados acima (`update available, needs sudo`). O `list` não confere se a sua conta tem. |
+| `installed outside mb` | O plugin achou uma cópia instalada de outro jeito (`apt`, `brew`, à mão). A coluna `INSTALLED` traz a versão dela, ou `-` se não der para saber, e o `info` mostra onde ela está (veja [Limites conhecidos](#limites-conhecidos)). |
+| `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. Atualize pela ferramenta que a instalou, porque o `update` não mexe nela. |
+| `newer, installed outside mb` | Essa cópia é mais nova que a recomendada. |
+| `pinned, not in catalog` | A versão instalada está fixada e saiu do catálogo. `mb software update --force <software>` leva para a recomendada. |
+| `unavailable` | Nenhuma versão serve para esta máquina (sem download para ela, ou limitada pelo campo `os`). |
+
+Em terminal, `ok` sai em verde, `unavailable` em cinza e o que pede atenção em amarelo; `not installed`, `installed outside mb` e `newer, installed outside mb` ficam sem cor. Em pipe ou com `NO_COLOR`, tudo sai sem cor. Em terminal que aceita links, o nome abre o site do software.
 
 ## Lista em JSON
 

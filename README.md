@@ -11,10 +11,11 @@ O guia completo para escrever plugins está na documentação do `mb`, na área 
 | `marketplace.yaml` | Nome do marketplace (`mb`) e a lista de plugins |
 | `plugins/hello/` | Exemplo em sh: argumento, flags, segredo, autocompletar e `mbkit log` |
 | `plugins/hellogo/` | Exemplo em Go: o mesmo plugin compilado, com `Makefile` de release |
+| `plugins/software/` | Instala e atualiza os softwares aprovados; o catálogo fica em `plugins/software/catalog/` |
 | `.github/install-mb.sh` | Instala o `mb` e o `mbkit` no runner do CI |
 | `Makefile` | Atalhos: `make new`, `make dev`, `make unlink`, `make validate`, `make tags`, `make release` (`make` sozinho lista todos) |
 
-Os dois exemplos têm `hidden: true`: instalam e rodam, mas não aparecem no `mb --help`. Para começar um plugin novo, use o `make new` (abaixo).
+O `hello` e o `hellogo` têm `hidden: true`: instalam e rodam, mas não aparecem no `mb --help`. Para começar um plugin novo, use o `make new` (abaixo).
 
 ## Criar um plugin
 
