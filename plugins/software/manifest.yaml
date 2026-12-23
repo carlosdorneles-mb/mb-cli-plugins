@@ -1,0 +1,64 @@
+name: software
+version: 0.1.0
+description: Install and update approved software
+os: [linux, darwin]
+requires:
+  - mbkit
+commands:
+  - name: list
+    short: List the approved software
+    run: run/list.sh
+    flags:
+      - name: all
+        type: bool
+        description: include software with no version for this machine
+  - name: info
+    short: Show the details of a software
+    run: run/info.sh
+    args:
+      - name: software
+        required: true
+        complete: true
+  - name: installed
+    short: List the software installed by this plugin
+    run: run/installed.sh
+  - name: install
+    short: Install a software
+    run: run/install.sh
+    args:
+      - name: software
+        required: true
+        complete: true
+    flags:
+      - name: version
+        type: string
+        description: version to install and pin, so update leaves it alone
+  - name: update
+    short: Update one software or all the installed ones
+    run: run/update.sh
+    args:
+      - name: software
+        complete: true
+    flags:
+      - name: force
+        type: bool
+        description: reinstall even when up to date, and unpin pinned versions
+  - name: remove
+    short: Remove an installed software
+    destructive: true
+    run: run/remove.sh
+    args:
+      - name: software
+        required: true
+        complete: true
+  # The wrappers above exec these binaries. Listing them under <os>/<arch>
+  # keys tells mb they are built by the CI, so they stay out of the version
+  # rule and validate --release requires them in the tag.
+  - name: binary
+    short: Run the plugin binary directly
+    hidden: true
+    run:
+      linux/amd64: bin/software-linux-amd64
+      linux/arm64: bin/software-linux-arm64
+      darwin/amd64: bin/software-darwin-amd64
+      darwin/arm64: bin/software-darwin-arm64

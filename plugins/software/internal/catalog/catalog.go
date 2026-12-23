@@ -1,0 +1,469 @@
+// Package catalog loads and validates the software catalog: one YAML file
+// per software, each listing the versions that may be installed.
+package catalog
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"path"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Platform is "<GOOS>/<GOARCH>", for example "linux/amd64".
+type Platform string
+
+// Current returns the platform this binary runs on.
+func Current() Platform {
+	return Platform(runtime.GOOS + "/" + runtime.GOARCH)
+}
+
+// Artifact is one downloadable file for one platform. Bin holds the relative
+// paths of the executables to link; App is the .app name for dmg installs;
+// Init is the script a kind shell software is loaded from.
+type Artifact struct {
+	URL    string   `yaml:"url"`
+	SHA256 string   `yaml:"sha256"`
+	Format string   `yaml:"format"`
+	Bin    []string `yaml:"bin"`
+	App    string   `yaml:"app"`
+	Init   string   `yaml:"init"`
+	// EnvLinks names, per variable of Env, the package files to link into the
+	// folder it holds, for a tool that looks for its own files there.
+	EnvLinks map[string][]string `yaml:"env_links"`
+	// Scope overrides the software's scope, for one that installs under the
+	// home on one system and needs root on another.
+	Scope string `yaml:"scope"`
+	// Recommended makes this version the recommended one on this platform, in
+	// place of the software's. At most one version per platform sets it.
+	Recommended bool `yaml:"recommended"`
+}
+
+// Verify describes the post-install check.
+type Verify struct {
+	Type    string   `yaml:"type"`
+	Args    []string `yaml:"args"`
+	Bin     string   `yaml:"bin"`
+	Formula string   `yaml:"formula"`
+	Package string   `yaml:"package"`
+}
+
+// Version is one installable version of a software.
+type Version struct {
+	Source  string `yaml:"source"`
+	Revoked bool   `yaml:"revoked"`
+	SHA256  string `yaml:"sha256"`
+	Package string `yaml:"package"`
+	Formula string `yaml:"formula"`
+	// Bin lists the executables of an apt or uv package to link. Other
+	// sources declare theirs per artifact, and brew links nothing.
+	Bin []string `yaml:"bin"`
+	// Env holds the variables a kind shell software is loaded with.
+	Env map[string]string `yaml:"env"`
+	// OS limits the version to some releases of a system: ubuntu: ">=24.04".
+	OS        map[string]string     `yaml:"os"`
+	Verify    *Verify               `yaml:"verify"`
+	Artifacts map[Platform]Artifact `yaml:"artifacts"`
+}
+
+// Software is one catalog entry.
+type Software struct {
+	Name        string             `yaml:"name"`
+	Description string             `yaml:"description"`
+	Homepage    string             `yaml:"homepage"`
+	Kind        string             `yaml:"kind"`
+	Scope       string             `yaml:"scope"`
+	Recommended string             `yaml:"recommended"`
+	Versions    map[string]Version `yaml:"versions"`
+}
+
+var (
+	nameRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	// pypiNameRe is the PyPI project name rule; it also keeps the name from
+	// reading as an option once it becomes a uv argument.
+	pypiNameRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$`)
+	envKeyRe   = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+	// envValueRe allows a plain path, optionally under the home ("~/"). The
+	// value is written into a script the shell sources, so nothing that the
+	// shell would expand or split may pass.
+	envValueRe = regexp.MustCompile(`^(~/)?[A-Za-z0-9._/-]+$`)
+	versionRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+~-]*$`)
+)
+
+// ValidPyPIName reports whether s is a PyPI project name.
+func ValidPyPIName(s string) bool { return pypiNameRe.MatchString(s) }
+
+// ValidName reports whether s is a safe software name. Names become folder
+// names, so path separators and ".." must never pass.
+func ValidName(s string) bool { return nameRe.MatchString(s) }
+
+// ValidVersion reports whether s is a safe version name (also a folder name).
+func ValidVersion(s string) bool { return versionRe.MatchString(s) && !strings.Contains(s, "..") }
+
+// Load reads every *.yaml in the root of fsys. The file name without the
+// extension must equal the software name, so lookups by name are unambiguous.
+func Load(fsys fs.FS) (map[string]Software, error) {
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		return nil, fmt.Errorf("read catalog: %w", err)
+	}
+	out := make(map[string]Software)
+	for _, e := range entries {
+		if e.IsDir() || path.Ext(e.Name()) != ".yaml" {
+			continue
+		}
+		data, err := fs.ReadFile(fsys, e.Name())
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", e.Name(), err)
+		}
+		var s Software
+		dec := yaml.NewDecoder(bytes.NewReader(data))
+		dec.KnownFields(true)
+		if err := dec.Decode(&s); err != nil && !errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("%s: %w", e.Name(), err)
+		}
+		want := strings.TrimSuffix(e.Name(), ".yaml")
+		if s.Name != want {
+			return nil, fmt.Errorf("%s: name %q must equal the file name %q", e.Name(), s.Name, want)
+		}
+		out[s.Name] = s
+	}
+	return out, nil
+}
+
+var (
+	sha256Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// platforms are the ones the plugin itself is built for; any other key
+	// is a typo that would only show up as "unavailable" on a laptop.
+	platforms            = map[Platform]bool{"linux/amd64": true, "linux/arm64": true, "darwin/amd64": true, "darwin/arm64": true}
+	formats              = map[string]bool{"binary": true, "tar.gz": true, "zip": true, "deb": true, "dmg": true, "pkg": true}
+	scopes               = map[string]bool{"user": true, "system": true}
+	verifyTypes          = map[string]bool{"command": true, "dpkg": true, "brew": true, "plist": true}
+	sourceNeedsArtifacts = map[string]bool{"github": true, "url": true}
+	// shellFormats are the archives an init script can be read from.
+	shellFormats = map[string]bool{"tar.gz": true, "zip": true}
+)
+
+// Validate returns every problem found in s; an empty slice means valid.
+func Validate(s Software) []error {
+	var errs []error
+	add := func(format string, a ...any) {
+		errs = append(errs, fmt.Errorf("%s: "+format, append([]any{s.Name}, a...)...))
+	}
+
+	if !ValidName(s.Name) {
+		add("invalid name %q", s.Name)
+	}
+	if s.Kind != "cli" && s.Kind != "app" && s.Kind != "shell" {
+		add("kind must be cli, app or shell, got %q", s.Kind)
+	}
+	if s.Homepage != "" && !validHomepage(s.Homepage) {
+		add("homepage %q must be an https address", s.Homepage)
+	}
+	scope := s.Scope
+	if scope == "" {
+		scope = "user"
+	}
+	if !scopes[scope] {
+		add("scope must be user or system, got %q", s.Scope)
+	}
+
+	rec, ok := s.Versions[s.Recommended]
+	switch {
+	case s.Recommended == "":
+		add("recommended is required")
+	case !ok:
+		add("recommended version %q does not exist", s.Recommended)
+	case rec.Revoked:
+		add("recommended version %q is revoked", s.Recommended)
+	}
+
+	names := make([]string, 0, len(s.Versions))
+	for n := range s.Versions {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	recommendedBy := map[Platform]string{}
+	for _, n := range names {
+		for p, a := range s.Versions[n].Artifacts {
+			if !a.Recommended {
+				continue
+			}
+			if s.Versions[n].Revoked {
+				add("version %s: artifact %s is recommended but the version is revoked", n, p)
+			}
+			if other, dup := recommendedBy[p]; dup {
+				add("versions %s and %s are both recommended for %s", other, n, p)
+			}
+			recommendedBy[p] = n
+		}
+		if !ValidVersion(n) {
+			add("invalid version name %q", n)
+			continue
+		}
+		for _, e := range validateVersion(s, scope, s.Versions[n]) {
+			errs = append(errs, fmt.Errorf("%s: version %s: %w", s.Name, n, e))
+		}
+	}
+	return errs
+}
+
+func validateVersion(s Software, scope string, v Version) []error {
+	var errs []error
+	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+
+	switch v.Source {
+	case "github", "url":
+	case "apt":
+		if v.Package == "" {
+			add("source apt requires package")
+		}
+		if len(v.Bin) == 0 && s.Kind == "cli" {
+			add("source apt requires bin for kind cli")
+		}
+		for _, e := range checkBins(v.Bin) {
+			add("%s", e)
+		}
+		checkSHA256(add, "sha256", v.SHA256)
+	case "brew":
+		if v.Formula == "" {
+			add("source brew requires formula")
+		}
+	case "uv":
+		if !pypiNameRe.MatchString(v.Package) {
+			add("source uv requires package, a PyPI project name; got %q", v.Package)
+		}
+		if len(v.Bin) == 0 {
+			add("source uv requires bin")
+		}
+		// Each entry is a script uv writes into the environment's bin folder.
+		for _, b := range v.Bin {
+			if b != path.Base(b) || !validRelPath(b) {
+				add("source uv: bin entry %q must be a plain command name", b)
+			}
+		}
+		for _, e := range checkBins(v.Bin) {
+			add("%s", e)
+		}
+		// uv resolves the package from PyPI; there is no download to hash.
+		if v.SHA256 != "" {
+			add("source uv takes no sha256")
+		}
+		if s.Kind != "cli" || scope != "user" {
+			add("source uv requires kind cli and scope user")
+		}
+	default:
+		add("unknown source %q", v.Source)
+	}
+	if v.Source != "apt" && v.Source != "uv" && len(v.Bin) != 0 {
+		add("bin is only valid for source apt or uv; use artifacts[<platform>].bin")
+	}
+	checkOS(add, v.OS)
+	if len(v.Env) != 0 && s.Kind != "shell" {
+		add("env is only valid for kind shell")
+	}
+	for _, k := range sortedKeys(v.Env) {
+		if !envKeyRe.MatchString(k) {
+			add("env %q: name must be uppercase letters, digits and _", k)
+		}
+		if val := v.Env[k]; !envValueRe.MatchString(val) || strings.Contains(val, "..") {
+			add("env %s: value %q must be a plain path, optionally starting with ~/", k, val)
+		}
+	}
+	if s.Kind == "shell" && (!sourceNeedsArtifacts[v.Source] || scope != "user") {
+		add("kind shell requires source github or url and scope user")
+	}
+
+	if v.Verify != nil {
+		if !verifyTypes[v.Verify.Type] {
+			add("unknown verify type %q", v.Verify.Type)
+		}
+		if v.Verify.Type == "command" && v.Verify.Bin == "" {
+			add("verify type command requires bin")
+		}
+		// The installer runs this path from the version folder, so it must stay
+		// inside it, as an artifact bin must.
+		if v.Verify.Bin != "" && !validRelPath(v.Verify.Bin) {
+			add("verify bin %q is not a valid relative path", v.Verify.Bin)
+		}
+	}
+
+	if sourceNeedsArtifacts[v.Source] {
+		if len(v.Artifacts) == 0 {
+			add("source %s requires artifacts", v.Source)
+		}
+		plats := make([]string, 0, len(v.Artifacts))
+		for p := range v.Artifacts {
+			plats = append(plats, string(p))
+		}
+		sort.Strings(plats)
+		for _, p := range plats {
+			a := v.Artifacts[Platform(p)]
+			if !platforms[Platform(p)] {
+				add("artifact %s: unknown platform; use linux or darwin with amd64 or arm64", p)
+			}
+			if !strings.HasPrefix(a.URL, "https://") {
+				add("artifact %s: url must use https", p)
+			}
+			if !formats[a.Format] {
+				add("artifact %s: format must be one of binary, tar.gz, zip, deb, dmg, pkg; got %q", p, a.Format)
+			}
+			// apt and brew have their own signed integrity; a download has only
+			// this hash. verify reads what the file says about itself, and a
+			// command verify even runs it, so it is an extra check, never a
+			// replacement.
+			if a.SHA256 == "" {
+				add("artifact %s: sha256 is required (verify is only an extra check)", p)
+			}
+			checkSHA256(add, "artifact "+p+": sha256", a.SHA256)
+			for _, e := range checkBins(a.Bin) {
+				add("artifact %s: %s", p, e)
+			}
+			switch {
+			case a.Format == "binary" && len(a.Bin) != 1:
+				add("artifact %s: format binary needs exactly one bin, got %d", p, len(a.Bin))
+			case a.Format == "dmg" && len(a.Bin) != 0:
+				add("artifact %s: format dmg takes no bin", p)
+			case a.Format == "zip" && a.App != "" && len(a.Bin) != 0:
+				// The app moves out of the version folder, so a link into it
+				// would point at nothing.
+				add("artifact %s: zip with app takes no bin", p)
+			}
+			if a.App != "" && a.Format != "dmg" && a.Format != "zip" {
+				add("artifact %s: app is only valid for dmg or zip", p)
+			}
+			if a.App != "" && a.Format == "zip" && !strings.HasPrefix(p, "darwin/") {
+				add("artifact %s: zip with app is only valid on darwin", p)
+			}
+			if s.Kind == "shell" {
+				if a.Init == "" || !validRelPath(a.Init) {
+					add("artifact %s: kind shell requires init, a path inside the package", p)
+				}
+				if !shellFormats[a.Format] {
+					add("artifact %s: kind shell requires format tar.gz or zip", p)
+				}
+				for k, files := range a.EnvLinks {
+					if _, ok := v.Env[k]; !ok {
+						add("artifact %s: env_links %q is not a variable of env", p, k)
+					}
+					for _, e := range checkBins(files) {
+						add("artifact %s: env_links %s: %s", p, k, e)
+					}
+				}
+			} else if a.Init != "" || len(a.EnvLinks) != 0 {
+				add("artifact %s: init and env_links are only valid for kind shell", p)
+			}
+			if a.Scope != "" && !scopes[a.Scope] {
+				add("artifact %s: scope must be user or system, got %q", p, a.Scope)
+			}
+			switch system := s.artifactScope(a) == "system"; {
+			case a.Format == "pkg" && !system:
+				add("artifact %s: format pkg requires scope system", p)
+			case system && a.Format != "deb" && a.Format != "pkg":
+				add("artifact %s: scope system requires format deb or pkg", p)
+			}
+			if s.Kind == "app" && a.Format == "dmg" && a.App == "" {
+				add("artifact %s: kind app with dmg requires app", p)
+			}
+		}
+	}
+	return errs
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// checkSHA256 accepts an empty value (the caller decides whether one is
+// required) or exactly the lowercase hex that sha256sum prints.
+func checkSHA256(add func(string, ...any), what, v string) {
+	if v != "" && !sha256Re.MatchString(v) {
+		add("%s %q must be 64 lowercase hex characters", what, v)
+	}
+}
+
+// checkBins applies the rules the installer enforces when it links: each
+// entry stays inside the package, and each base name, which becomes the link
+// in ~/.local/bin, is used once.
+func checkBins(bins []string) []string {
+	var errs []string
+	seen := map[string]bool{}
+	for _, b := range bins {
+		if !validRelPath(b) {
+			errs = append(errs, fmt.Sprintf("bin entry %q is not a valid path", b))
+			continue
+		}
+		name := path.Base(b)
+		if seen[name] {
+			errs = append(errs, fmt.Sprintf("duplicate bin name %q", name))
+		}
+		seen[name] = true
+	}
+	return errs
+}
+
+// validHomepage also keeps the address safe to print inside a terminal link:
+// url.Parse refuses control characters.
+func validHomepage(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme == "https" && u.Host != "" && !strings.Contains(s, " ")
+}
+
+// validRelPath is a slash-separated path inside a folder: not empty, not ".",
+// not absolute, no ".." element, no backslash or NUL.
+func validRelPath(p string) bool {
+	return p != "" && p != "." && fs.ValidPath(p) && !strings.ContainsAny(p, "\\\x00")
+}
+
+// Resolve returns the named version; an empty name means the recommended one.
+// It also returns the resolved name. Names are checked before the lookup so a
+// path-like request is rejected even if a map key happened to match.
+func (s Software) Resolve(version string) (Version, string, error) {
+	if version == "" {
+		version = s.Recommended
+	}
+	if !ValidVersion(version) {
+		return Version{}, "", fmt.Errorf("%s: invalid version %q", s.Name, version)
+	}
+	v, ok := s.Versions[version]
+	if !ok {
+		return Version{}, "", fmt.Errorf("%s: unknown version %q", s.Name, version)
+	}
+	return v, version, nil
+}
+
+// ScopeFor returns the scope version installs with on p: "user" or "system".
+func (s Software) ScopeFor(version string, p Platform) string {
+	// A source without artifacts yields the zero one, which overrides nothing.
+	a, _ := s.Versions[version].ArtifactFor(p)
+	return s.artifactScope(a)
+}
+
+func (s Software) artifactScope(a Artifact) string {
+	switch {
+	case a.Scope != "":
+		return a.Scope
+	case s.Scope != "":
+		return s.Scope
+	}
+	return "user"
+}
+
+// ArtifactFor returns the artifact for platform p, if the version has one.
+func (v Version) ArtifactFor(p Platform) (Artifact, bool) {
+	a, ok := v.Artifacts[p]
+	return a, ok
+}

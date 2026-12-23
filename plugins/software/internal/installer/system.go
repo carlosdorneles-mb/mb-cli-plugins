@@ -1,0 +1,311 @@
+package installer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"software/internal/catalog"
+	"software/internal/fetch"
+	"software/internal/store"
+	"software/internal/verify"
+)
+
+// ErrNeedsAdmin marks a scope system install on an account without sudo.
+var ErrNeedsAdmin = errors.New("requires admin")
+
+type adminError struct{ name string }
+
+func (e *adminError) Error() string {
+	return e.name + " requires admin rights (sudo) and this account has none"
+}
+
+func (e *adminError) Is(target error) bool { return target == ErrNeedsAdmin }
+
+// DefaultCanSudo reports whether privileged commands can run. A cached or
+// passwordless sudo is enough; otherwise it asks for the password with
+// `sudo -v`, but only when a person can answer (stdin and stderr are
+// terminals). The prompt talks to the terminal directly, so it bypasses the
+// Runner. Later commands use `sudo -n`, which relies on the credentials this
+// caches and can never hang waiting for a password.
+func DefaultCanSudo(ctx context.Context) bool {
+	if _, err := exec.LookPath("sudo"); err != nil {
+		return false
+	}
+	if exec.CommandContext(ctx, "sudo", "-n", "true").Run() == nil {
+		return true
+	}
+	if !isTerminalFile(os.Stdin) || !isTerminalFile(os.Stderr) {
+		return false
+	}
+	cmd := exec.CommandContext(ctx, "sudo", "-v")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run() == nil
+}
+
+// isTerminalFile avoids a dependency: a character device is a terminal except
+// /dev/null, which is one too and is what a detached process gets.
+func isTerminalFile(f *os.File) bool {
+	fi, err := f.Stat()
+	if err != nil || fi.Mode()&fs.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(fi, null)
+}
+
+func (s *Service) canSudo(ctx context.Context) bool {
+	return s.CanSudo != nil && s.CanSudo(ctx)
+}
+
+// sudoCmd builds a privileged command. -n makes sudo fail instead of waiting
+// for a password.
+func sudoCmd(args ...string) verify.Cmd {
+	return verify.Cmd{Name: "sudo", Args: append([]string{"-n"}, args...)}
+}
+
+// planSystem accepts only a deb or pkg download. apt and brew would need the
+// package manager to run as root on its own terms, which this plugin does
+// not do.
+func (s *Service) planSystem(name, version string, ver catalog.Version) (plan, error) {
+	if ver.Source != "github" && ver.Source != "url" {
+		return plan{}, fmt.Errorf("%s: source %s is not supported with scope system", name, ver.Source)
+	}
+	plat := s.Platform
+	if plat == "" {
+		plat = catalog.Current()
+	}
+	art, ok := ver.ArtifactFor(plat)
+	if !ok {
+		return plan{}, fmt.Errorf("%s %s has no download for %s", name, version, plat)
+	}
+	if art.Format != "deb" && art.Format != "pkg" {
+		return plan{}, fmt.Errorf("%s: format %s is not supported with scope system", name, art.Format)
+	}
+	// Nothing is linked for a system install, so only dpkg can check it, and
+	// only against the downloaded file.
+	if ver.Verify != nil && !(ver.Verify.Type == "dpkg" && art.Format == "deb") {
+		return plan{}, fmt.Errorf("%s %s: verify %s is not supported with scope system", name, version, ver.Verify.Type)
+	}
+	art.Bin = nil
+	// finishPlan refuses a download without a sha256, so root never runs
+	// bytes that only vouch for themselves.
+	p, err := finishPlan(name, version, ver, art)
+	if err != nil {
+		return p, err
+	}
+	p.system = true
+	return p, nil
+}
+
+// installSystem downloads and verifies the package as the current user and
+// only then hands it to sudo. Nothing under the user's home changes except
+// the state file, and that is written last.
+func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Result, error) {
+	name := req.Name
+	res := Result{Name: name, Version: p.version}
+	// Read without the lock only to know whether there is anything to install:
+	// a no-op must not ask for a password. It is read again under the lock.
+	seen, err := s.Layout.LoadState()
+	if err != nil {
+		return res, err
+	}
+	rec, recorded := seen.Records[name]
+	noop := recorded && rec.Scope == "system" && rec.Version == p.version && !req.Force
+	// Checked before the lock, the work dir and the download: an account
+	// without sudo must not wait for a file it can never install.
+	if !noop && !s.canSudo(ctx) {
+		return res, &adminError{name}
+	}
+	if s.Runner == nil {
+		return res, errors.New("no command runner to install the package")
+	}
+
+	unlock, err := s.Layout.Lock()
+	if err != nil {
+		return res, err
+	}
+	defer unlock()
+	st, err := s.Layout.LoadState()
+	if err != nil {
+		return res, err
+	}
+	prev, had := st.Records[name]
+	if had && prev.Scope != "system" {
+		return res, fmt.Errorf("%s is installed for this user; remove it first (mb software remove %s)", name, name)
+	}
+	// There is no folder or link to inspect, so the record is all there is;
+	// --force reinstalls.
+	if had && prev.Version == p.version && !req.Force {
+		return s.keepVersion(st, prev, req, res)
+	}
+
+	wd, err := fetch.NewWorkdir()
+	if err != nil {
+		return res, err
+	}
+	defer wd.Close()
+	client := s.HTTP
+	if client == nil {
+		client = fetch.NewClient()
+	}
+	s.log("info", "Downloading "+name+" "+p.version, "url", p.art.URL)
+	file, err := fetch.Fetch(ctx, client, wd.Path(), p.art.URL, p.art.SHA256)
+	if err != nil {
+		return res, fmt.Errorf("%s %s: %w", name, p.version, err)
+	}
+	// apt-get takes an argument as a local file only when it ends in .deb, and
+	// the download keeps the name from the URL. The hash was checked by Fetch.
+	fixed := filepath.Join(wd.Path(), "package."+p.art.Format)
+	if err := os.Rename(file.Path, fixed); err != nil {
+		return res, fmt.Errorf("%s %s: %w", name, p.version, err)
+	}
+	file.Path = fixed
+	if p.ver.Verify != nil {
+		if err := verify.Check(ctx, s.Runner, *p.ver.Verify, verify.Target{Deb: file.Path}, "", "", p.version); err != nil {
+			return res, fmt.Errorf("%s %s: %w", name, p.version, err)
+		}
+		s.log("debug", "Verified "+name+" "+p.version)
+	}
+	// An absolute path under /tmp: apt reads it as a local file, and no
+	// argument can start with "-".
+	if !filepath.IsAbs(file.Path) {
+		return res, fmt.Errorf("%s %s: download path %q is not absolute", name, p.version, file.Path)
+	}
+
+	var install verify.Cmd
+	pkg := ""
+	switch p.art.Format {
+	case "deb":
+		out, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg-deb", Args: []string{"-f", file.Path, "Package"}})
+		if err != nil {
+			return res, fmt.Errorf("%s %s: read package name: %w", name, p.version, err)
+		}
+		pkg = strings.TrimSpace(out)
+		if !aptPackageRe.MatchString(pkg) {
+			return res, fmt.Errorf("%s %s: invalid package name %q in the .deb", name, p.version, pkg)
+		}
+		args := []string{"apt-get", "install", "-y"}
+		if have := s.newerInstalled(ctx, pkg, p.version); have != "" {
+			// apt moved the package past the catalog, through a repository of
+			// its own: an update has nothing to do. The record takes the
+			// catalog version, or every update would download it again.
+			if had && req.Version == "" && !req.Force && !s.catalogReplaces(name, prev.Version, have) {
+				prev.Version = p.version
+				st.Records[name] = prev
+				if err := s.Layout.SaveState(st); err != nil {
+					return res, fmt.Errorf("save state: %w", err)
+				}
+				res.Reason = "the system has the newer " + oneLine(have)
+				return res, nil
+			}
+			// Otherwise the older version is what was asked for, by the person
+			// or by a catalog that went back to it.
+			if had || req.Version != "" {
+				args = append(args, "--allow-downgrades")
+			}
+		}
+		install = sudoCmd(append(args, file.Path)...)
+	default:
+		install = sudoCmd("installer", "-pkg", file.Path, "-target", "/")
+	}
+
+	// Asked again: the password cached before the download may have expired.
+	if ctx.Err() == nil && !s.canSudo(ctx) && ctx.Err() == nil {
+		return res, &adminError{name}
+	}
+	// Last point where giving up leaves the system as it was. Past it the
+	// command runs to the end: killing sudo midway leaves dpkg half-configured
+	// and the deferred cleanup would delete the file being installed.
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+	s.log("info", "Installing "+name+" "+p.version+" with sudo")
+	if _, err := s.Runner.Run(context.WithoutCancel(ctx), install); err != nil {
+		return res, fmt.Errorf("%s %s: %s: %w", name, p.version, strings.Join(install.Args[1:3], " "), err)
+	}
+
+	previous := prev.Previous
+	if had && prev.Version != p.version {
+		previous = prev.Version
+	}
+	st.Records[name] = store.Record{
+		Name: name, Version: p.version, Previous: previous, Scope: "system",
+		Source: p.ver.Source, Pinned: req.Pin, Package: pkg, Format: p.art.Format,
+	}
+	if err := s.Layout.SaveState(st); err != nil {
+		return res, fmt.Errorf("%s %s IS installed on the system but was not recorded (save state: %w); "+
+			"run the install again to record it", name, p.version, err)
+	}
+	res.Changed = true
+	res.Reason = pinNote(prev, had, req)
+	return res, nil
+}
+
+// newerInstalled returns the installed version of pkg when dpkg orders it
+// after version, and "" when it is absent, not newer or unknown.
+func (s *Service) newerInstalled(ctx context.Context, pkg, version string) string {
+	out, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg-query", Args: []string{"-W", "-f=${db:Status-Status} ${Version}", pkg}})
+	if err != nil {
+		return ""
+	}
+	// A removed package keeps its version, with the status config-files.
+	have, ok := strings.CutPrefix(strings.TrimSpace(out), "installed ")
+	if !ok || have == "" {
+		return ""
+	}
+	if _, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg", Args: []string{"--compare-versions", have, "gt", version}}); err != nil {
+		return ""
+	}
+	return have
+}
+
+// catalogReplaces reports whether the installed version is one the catalog
+// means to replace even by an older one: the version this plugin recorded, or
+// a revoked one. A Debian revision ("-1") is not part of the catalog name.
+func (s *Service) catalogReplaces(name, recorded, have string) bool {
+	same := func(v string) bool { return have == v || strings.HasPrefix(have, v+"-") }
+	if same(recorded) {
+		return true
+	}
+	for v, ver := range s.Catalog[name].Versions {
+		if ver.Revoked && same(v) {
+			return true
+		}
+	}
+	return false
+}
+
+// removeSystem undoes a scope system install. A .pkg leaves no uninstaller,
+// so it is never guessed at.
+func (s *Service) removeSystem(ctx context.Context, name string, rec store.Record) error {
+	switch rec.Format {
+	case "pkg":
+		return fmt.Errorf("%s was installed from a .pkg and must be removed manually", name)
+	case "deb":
+	default:
+		return fmt.Errorf("%s: cannot tell how this system install was made (format %q); remove it manually", name, rec.Format)
+	}
+	// The name goes into a command line run as root.
+	if !aptPackageRe.MatchString(rec.Package) {
+		return fmt.Errorf("%s: invalid recorded package name %q", name, rec.Package)
+	}
+	if !s.canSudo(ctx) {
+		return &adminError{name}
+	}
+	if s.Runner == nil {
+		return errors.New("no command runner to remove the package")
+	}
+	// dpkg -r, not apt-get remove -y: apt would also remove, as root and
+	// without asking, every package that depends on this one. dpkg refuses
+	// instead, so only the package the person named can go.
+	if _, err := s.Runner.Run(context.WithoutCancel(ctx), sudoCmd("dpkg", "-r", rec.Package)); err != nil {
+		return fmt.Errorf("%s: dpkg -r %s: %w (dpkg refuses while another package depends on it)", name, rec.Package, err)
+	}
+	return nil
+}

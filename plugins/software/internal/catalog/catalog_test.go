@@ -1,0 +1,594 @@
+package catalog
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// testSHA is a well-formed sha256 for fixtures that never download.
+var testSHA = strings.Repeat("a", 64)
+
+func goodSoftware() Software {
+	return Software{
+		Name: "kubectl", Description: "Kubernetes CLI", Kind: "cli", Scope: "user",
+		Recommended: "1.30.0",
+		Versions: map[string]Version{
+			"1.30.0": {
+				Source: "url",
+				Artifacts: map[Platform]Artifact{
+					"linux/amd64": {URL: "https://example.com/kubectl", SHA256: testSHA, Format: "binary", Bin: []string{"kubectl"}},
+				},
+			},
+		},
+	}
+}
+
+func hasErr(errs []error, sub string) bool {
+	for _, e := range errs {
+		if strings.Contains(e.Error(), sub) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestLoad_OneFilePerSoftware(t *testing.T) {
+	t.Parallel()
+	good := "name: kubectl\nkind: cli\nscope: user\nrecommended: \"1.0\"\nversions:\n  \"1.0\":\n    source: apt\n    package: kubectl\n    bin: [usr/bin/kubectl]\n    sha256: " + testSHA + "\n"
+	tests := []struct {
+		name    string
+		files   fstest.MapFS
+		wantErr string
+	}{
+		{"ok", fstest.MapFS{"kubectl.yaml": {Data: []byte(good)}}, ""},
+		{"name mismatch", fstest.MapFS{"kubectl.yaml": {Data: []byte(strings.Replace(good, "name: kubectl", "name: other", 1))}}, "kubectl.yaml"},
+		{"ignores non yaml", fstest.MapFS{"kubectl.yaml": {Data: []byte(good)}, "README.md": {Data: []byte("x")}}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Load(tc.files)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if _, ok := got["kubectl"]; !ok {
+					t.Fatalf("kubectl missing: %v", got)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestLoad_UnknownFieldIsError(t *testing.T) {
+	t.Parallel()
+	fsys := fstest.MapFS{"kubectl.yaml": {Data: []byte("name: kubectl\nbogus: 1\n")}}
+	_, err := Load(fsys)
+	if err == nil || !strings.Contains(err.Error(), "kubectl.yaml") {
+		t.Fatalf("err = %v, want unknown field error citing file", err)
+	}
+}
+
+func TestValidate_RequiresSHA256OrVerify(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		mutate  func(*Software)
+		wantErr string
+	}{
+		{"valid", func(s *Software) {}, ""},
+		{"artifact without sha or verify", func(s *Software) {
+			v := s.Versions["1.30.0"]
+			a := v.Artifacts["linux/amd64"]
+			a.SHA256 = ""
+			v.Artifacts["linux/amd64"] = a
+			s.Versions["1.30.0"] = v
+		}, "sha256"},
+		// verify reads what the download says about itself, so it cannot stand
+		// in for the hash of bytes the plugin is about to run.
+		{"artifact without sha but with verify", func(s *Software) {
+			v := s.Versions["1.30.0"]
+			a := v.Artifacts["linux/amd64"]
+			a.SHA256 = ""
+			v.Artifacts["linux/amd64"] = a
+			v.Verify = &Verify{Type: "command", Bin: "kubectl"}
+			s.Versions["1.30.0"] = v
+		}, "sha256 is required"},
+		{"artifact with sha and verify", func(s *Software) {
+			v := s.Versions["1.30.0"]
+			v.Verify = &Verify{Type: "command", Bin: "kubectl"}
+			s.Versions["1.30.0"] = v
+		}, ""},
+		{"verify command without bin", func(s *Software) {
+			v := s.Versions["1.30.0"]
+			v.Verify = &Verify{Type: "command"}
+			s.Versions["1.30.0"] = v
+		}, "bin"},
+		{"apt with sha on version", func(s *Software) {
+			s.Versions["1.30.0"] = Version{Source: "apt", Package: "kubectl", Bin: []string{"usr/bin/kubectl"}, SHA256: testSHA}
+		}, ""},
+		{"apt without sha uses implicit dpkg verify", func(s *Software) {
+			s.Versions["1.30.0"] = Version{Source: "apt", Package: "kubectl", Bin: []string{"usr/bin/kubectl"}}
+		}, ""},
+		{"brew without sha uses implicit brew verify", func(s *Software) {
+			s.Versions["1.30.0"] = Version{Source: "brew", Formula: "kubectl"}
+		}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			tc.mutate(&s)
+			errs := Validate(s)
+			if tc.wantErr == "" && len(errs) > 0 {
+				t.Fatalf("unexpected errors: %v", errs)
+			}
+			if tc.wantErr != "" && !hasErr(errs, tc.wantErr) {
+				t.Fatalf("errs = %v, want containing %q", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidate_RecommendedMustExistAndNotBeRevoked(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		mutate  func(*Software)
+		wantErr string
+	}{
+		{"missing", func(s *Software) { s.Recommended = "9.9" }, "recommended"},
+		{"empty", func(s *Software) { s.Recommended = "" }, "recommended"},
+		{"revoked", func(s *Software) {
+			v := s.Versions["1.30.0"]
+			v.Revoked = true
+			s.Versions["1.30.0"] = v
+		}, "revoked"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			tc.mutate(&s)
+			if errs := Validate(s); !hasErr(errs, tc.wantErr) {
+				t.Fatalf("errs = %v, want containing %q", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidate_SourceSpecificFields(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		version Version
+		wantErr string
+	}{
+		{"apt without package", Version{Source: "apt", Bin: []string{"usr/bin/x"}, SHA256: testSHA}, "package"},
+		{"brew without formula", Version{Source: "brew"}, "formula"},
+		{"http url", Version{Source: "url", Artifacts: map[Platform]Artifact{
+			"linux/amd64": {URL: "http://example.com/x", SHA256: testSHA, Format: "binary"},
+		}}, "https"},
+		{"github without artifacts", Version{Source: "github"}, "artifacts"},
+		{"artifact without format", Version{Source: "url", Artifacts: map[Platform]Artifact{
+			"linux/amd64": {URL: "https://example.com/x", SHA256: testSHA},
+		}}, "format"},
+		{"unknown source", Version{Source: "ftp"}, "source"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			s.Versions["1.30.0"] = tc.version
+			if errs := Validate(s); !hasErr(errs, tc.wantErr) {
+				t.Fatalf("errs = %v, want containing %q", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidate_PkgRequiresSystemScope(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		scope   string
+		kind    string
+		format  string
+		app     string
+		wantErr string
+	}{
+		{"pkg user scope", "user", "cli", "pkg", "", "system"},
+		{"pkg system scope", "system", "cli", "pkg", "", ""},
+		{"dmg app without app name", "user", "app", "dmg", "", "app"},
+		{"dmg app with app name", "user", "app", "dmg", "Foo.app", ""},
+		{"zip app with app name", "user", "app", "zip", "Foo", ""},
+		{"app on tar.gz", "user", "app", "tar.gz", "Foo", "only valid for dmg or zip"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			s.Scope, s.Kind = tc.scope, tc.kind
+			s.Versions["1.30.0"] = Version{Source: "url", Artifacts: map[Platform]Artifact{
+				"darwin/arm64": {URL: "https://example.com/x", SHA256: testSHA, Format: tc.format, App: tc.app},
+			}}
+			errs := Validate(s)
+			if tc.wantErr == "" && len(errs) > 0 {
+				t.Fatalf("unexpected errors: %v", errs)
+			}
+			if tc.wantErr != "" && !hasErr(errs, tc.wantErr) {
+				t.Fatalf("errs = %v, want containing %q", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidate_RejectsPathLikeNames(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"../x", "a/b", "A", "", "-x", "1a", "a b"} {
+		t.Run("name "+name, func(t *testing.T) {
+			t.Parallel()
+			if ValidName(name) {
+				t.Fatalf("ValidName(%q) = true", name)
+			}
+			s := goodSoftware()
+			s.Name = name
+			if errs := Validate(s); !hasErr(errs, "name") {
+				t.Fatalf("errs = %v, want name error", errs)
+			}
+		})
+	}
+	for _, ver := range []string{"1/2", "..", "../1", "", ".1", "-1", "1 2"} {
+		t.Run("version "+ver, func(t *testing.T) {
+			t.Parallel()
+			if ValidVersion(ver) {
+				t.Fatalf("ValidVersion(%q) = true", ver)
+			}
+			s := goodSoftware()
+			v := s.Versions["1.30.0"]
+			s.Versions = map[string]Version{ver: v}
+			s.Recommended = ver
+			if errs := Validate(s); !hasErr(errs, "version") {
+				t.Fatalf("errs = %v, want version error", errs)
+			}
+		})
+	}
+	if !ValidVersion("1.0.0+build~1") || !ValidName("kubectl-x2") {
+		t.Fatal("valid values rejected")
+	}
+}
+
+func TestResolve_DefaultsToRecommended(t *testing.T) {
+	t.Parallel()
+	s := goodSoftware()
+	s.Versions["1.29.0"] = Version{Source: "apt", Package: "kubectl", Bin: []string{"usr/bin/kubectl"}, SHA256: testSHA}
+	tests := []struct {
+		name, ask, want string
+	}{
+		{"empty is recommended", "", "1.30.0"},
+		{"explicit", "1.29.0", "1.29.0"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, got, err := s.Resolve(tc.ask)
+			if err != nil || got != tc.want {
+				t.Fatalf("Resolve(%q) = %q, %v; want %q", tc.ask, got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestResolve_UnknownVersionIsError(t *testing.T) {
+	t.Parallel()
+	s := goodSoftware()
+	for _, ask := range []string{"9.9", "../x", "a/b"} {
+		if _, _, err := s.Resolve(ask); err == nil {
+			t.Fatalf("Resolve(%q) succeeded", ask)
+		}
+	}
+}
+
+func TestArtifactFor_MissingPlatform(t *testing.T) {
+	t.Parallel()
+	v := goodSoftware().Versions["1.30.0"]
+	tests := []struct {
+		p  Platform
+		ok bool
+	}{
+		{"linux/amd64", true},
+		{"darwin/arm64", false},
+	}
+	for _, tc := range tests {
+		t.Run(string(tc.p), func(t *testing.T) {
+			t.Parallel()
+			if _, ok := v.ArtifactFor(tc.p); ok != tc.ok {
+				t.Fatalf("ok = %v, want %v", ok, tc.ok)
+			}
+		})
+	}
+	if Current() == "" {
+		t.Fatal("Current empty")
+	}
+}
+
+func TestValidate_AptBin(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		kind    string
+		version Version
+		wantErr string
+	}{
+		{"cli requires bin", "cli", Version{Source: "apt", Package: "p"}, "source apt requires bin for kind cli"},
+		{"cli with empty entry", "cli", Version{Source: "apt", Package: "p", Bin: []string{""}}, `bin entry "" is not a valid path`},
+		{"cli with dotdot", "cli", Version{Source: "apt", Package: "p", Bin: []string{"../x"}}, `bin entry "../x" is not a valid path`},
+		{"cli with absolute", "cli", Version{Source: "apt", Package: "p", Bin: []string{"/usr/bin/x"}}, `bin entry "/usr/bin/x" is not a valid path`},
+		{"cli with bin ok", "cli", Version{Source: "apt", Package: "p", Bin: []string{"usr/bin/x"}}, ""},
+		{"app without bin ok", "app", Version{Source: "apt", Package: "p"}, ""},
+		{"app with bad entry", "app", Version{Source: "apt", Package: "p", Bin: []string{"a/../../x"}}, "is not a valid path"},
+		{"brew with bin", "cli", Version{Source: "brew", Formula: "f", Bin: []string{"bin/f"}}, "bin is only valid for source apt"},
+		{"url with bin", "cli", Version{Source: "url", Bin: []string{"bin/f"}, Artifacts: map[Platform]Artifact{
+			"linux/amd64": {URL: "https://example.com/x", SHA256: testSHA, Format: "binary", Bin: []string{"x"}},
+		}}, "bin is only valid for source apt"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			s.Kind = tc.kind
+			s.Versions["1.30.0"] = tc.version
+			errs := Validate(s)
+			if tc.wantErr == "" {
+				if len(errs) != 0 {
+					t.Fatalf("errs = %v, want none", errs)
+				}
+				return
+			}
+			if !hasErr(errs, tc.wantErr) {
+				t.Fatalf("errs = %v, want containing %q", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
+// TestShippedCatalogIsValid guards the catalog that ships with the plugin: a
+// bad edit must fail here, not on a user's machine. The plugin's release
+// target runs it, so a broken catalog is never tagged.
+func TestShippedCatalogIsValid(t *testing.T) {
+	t.Parallel()
+	const dir = "../../catalog"
+	cat, err := Load(os.DirFS(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cat) == 0 || len(cat) != len(files) {
+		t.Fatalf("catalog has %d software from %d files, want one per file and at least one", len(cat), len(files))
+	}
+	for _, f := range files {
+		name := strings.TrimSuffix(filepath.Base(f), ".yaml")
+		s, ok := cat[name]
+		if !ok || s.Name != name {
+			t.Errorf("%s: name %q must equal the file name", f, s.Name)
+		}
+	}
+	for name, s := range cat {
+		for _, e := range Validate(s) {
+			t.Errorf("%s: %v", name, e)
+		}
+	}
+}
+
+func TestValidate_SHA256Format(t *testing.T) {
+	t.Parallel()
+	bad := map[string]string{
+		"short":      "abc",
+		"uppercase":  strings.Repeat("A", 64),
+		"63 hex":     strings.Repeat("a", 63),
+		"non hex":    strings.Repeat("a", 63) + "g",
+		"padded":     " " + strings.Repeat("a", 64),
+		"two hashes": strings.Repeat("a", 32) + " " + strings.Repeat("a", 31),
+	}
+	for name, sha := range bad {
+		t.Run("artifact "+name, func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			v := s.Versions["1.30.0"]
+			a := v.Artifacts["linux/amd64"]
+			a.SHA256 = sha
+			v.Artifacts["linux/amd64"] = a
+			if errs := Validate(s); !hasErr(errs, "64 lowercase hex") {
+				t.Fatalf("errs = %v, want a sha256 format error", errs)
+			}
+		})
+		t.Run("apt "+name, func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			s.Versions["1.30.0"] = Version{Source: "apt", Package: "p", Bin: []string{"usr/bin/p"}, SHA256: sha}
+			if errs := Validate(s); !hasErr(errs, "64 lowercase hex") {
+				t.Fatalf("errs = %v, want a sha256 format error", errs)
+			}
+		})
+	}
+}
+
+func TestValidate_PlatformKeys(t *testing.T) {
+	t.Parallel()
+	for _, p := range []Platform{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64"} {
+		s := goodSoftware()
+		v := s.Versions["1.30.0"]
+		v.Artifacts = map[Platform]Artifact{p: v.Artifacts["linux/amd64"]}
+		s.Versions["1.30.0"] = v
+		if errs := Validate(s); len(errs) != 0 {
+			t.Fatalf("%s: errs = %v", p, errs)
+		}
+	}
+	for _, p := range []Platform{"linux", "macos/arm64", "linux/x86_64", "windows/amd64", "Linux/amd64", "linux/amd64/v2", ""} {
+		t.Run(string(p), func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			v := s.Versions["1.30.0"]
+			v.Artifacts = map[Platform]Artifact{p: v.Artifacts["linux/amd64"]}
+			s.Versions["1.30.0"] = v
+			if errs := Validate(s); !hasErr(errs, "unknown platform") {
+				t.Fatalf("errs = %v, want an unknown platform error", errs)
+			}
+		})
+	}
+}
+
+func TestValidate_ArtifactBin(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		format  string
+		bin     []string
+		verify  *Verify
+		wantErr string
+	}{
+		{"nested ok", "tar.gz", []string{"bin/tool", "bin/other"}, nil, ""},
+		{"empty entry", "tar.gz", []string{""}, nil, "not a valid path"},
+		{"dot", "tar.gz", []string{"."}, nil, "not a valid path"},
+		{"dotdot", "tar.gz", []string{"../tool"}, nil, "not a valid path"},
+		{"inner dotdot", "tar.gz", []string{"bin/../../tool"}, nil, "not a valid path"},
+		{"absolute", "tar.gz", []string{"/usr/bin/tool"}, nil, "not a valid path"},
+		{"backslash", "tar.gz", []string{`bin\tool`}, nil, "not a valid path"},
+		{"nul", "tar.gz", []string{"bin/to\x00ol"}, nil, "not a valid path"},
+		{"duplicate base name", "tar.gz", []string{"a/tool", "b/tool"}, nil, "duplicate bin name"},
+		{"binary needs one", "binary", []string{"a", "b"}, nil, "exactly one bin"},
+		{"binary needs any", "binary", nil, nil, "exactly one bin"},
+		{"verify bin ok", "tar.gz", []string{"bin/tool"}, &Verify{Type: "command", Bin: "bin/tool"}, ""},
+		{"verify bin absolute", "tar.gz", []string{"bin/tool"}, &Verify{Type: "command", Bin: "/bin/sh"}, "verify bin"},
+		{"verify bin dotdot", "tar.gz", []string{"bin/tool"}, &Verify{Type: "command", Bin: "../sh"}, "verify bin"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			v := s.Versions["1.30.0"]
+			a := v.Artifacts["linux/amd64"]
+			a.Format, a.Bin = tc.format, tc.bin
+			v.Artifacts["linux/amd64"] = a
+			v.Verify = tc.verify
+			s.Versions["1.30.0"] = v
+			errs := Validate(s)
+			if tc.wantErr == "" && len(errs) != 0 {
+				t.Fatalf("errs = %v, want none", errs)
+			}
+			if tc.wantErr != "" && !hasErr(errs, tc.wantErr) {
+				t.Fatalf("errs = %v, want containing %q", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidate_ShellAndUV(t *testing.T) {
+	t.Parallel()
+	shell := func(mut func(*Software)) Software {
+		s := goodSoftware()
+		s.Kind = "shell"
+		s.Versions["1.30.0"] = Version{Source: "github", Env: map[string]string{"NVM_DIR": "~/.nvm"}, Artifacts: map[Platform]Artifact{
+			"linux/amd64": {URL: "https://example.com/x.tar.gz", SHA256: testSHA, Format: "tar.gz", Init: "x/nvm.sh"},
+		}}
+		mut(&s)
+		return s
+	}
+	uv := func(mut func(*Version)) Software {
+		s := goodSoftware()
+		v := Version{Source: "uv", Package: "poetry", Bin: []string{"poetry"}}
+		mut(&v)
+		s.Versions["1.30.0"] = v
+		return s
+	}
+	tests := []struct {
+		name    string
+		sw      Software
+		wantErr string
+	}{
+		{"shell ok", shell(func(*Software) {}), ""},
+		{"shell without init", shell(func(s *Software) {
+			a := s.Versions["1.30.0"].Artifacts["linux/amd64"]
+			a.Init = ""
+			s.Versions["1.30.0"].Artifacts["linux/amd64"] = a
+		}), "requires init"},
+		{"env value the shell would expand", shell(func(s *Software) { s.Versions["1.30.0"].Env["NVM_DIR"] = "$(id)" }), "plain path"},
+		{"env on kind cli", shell(func(s *Software) { s.Kind = "cli" }), "env is only valid for kind shell"},
+		{"uv ok", uv(func(*Version) {}), ""},
+		{"uv with sha256", uv(func(v *Version) { v.SHA256 = testSHA }), "takes no sha256"},
+		{"uv bin with a path", uv(func(v *Version) { v.Bin = []string{"bin/poetry"} }), "plain command name"},
+		{"uv package like an option", uv(func(v *Version) { v.Package = "-e" }), "PyPI project name"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			errs := Validate(tc.sw)
+			if tc.wantErr == "" && len(errs) > 0 {
+				t.Fatalf("unexpected errors: %v", errs)
+			}
+			if tc.wantErr != "" && !hasErr(errs, tc.wantErr) {
+				t.Fatalf("errs = %v, want containing %q", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestArtifactScope(t *testing.T) {
+	t.Parallel()
+	const p = Platform("linux/amd64")
+	tests := []struct {
+		name, software, artifact, format string
+		want, wantErr                    string
+	}{
+		{"defaults to user", "", "", "deb", "user", ""},
+		{"inherits the software", "system", "", "deb", "system", ""},
+		{"artifact raises", "", "system", "deb", "system", ""},
+		{"artifact lowers", "system", "user", "tar.gz", "user", ""},
+		{"artifact allows pkg", "", "system", "pkg", "system", ""},
+		{"artifact forbids pkg", "system", "user", "pkg", "user", "requires scope system"},
+		{"system needs a package", "", "system", "tar.gz", "system", "requires format deb or pkg"},
+		{"unknown", "", "root", "deb", "root", "scope must be user or system"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := goodSoftware()
+			s.Scope = tc.software
+			s.Versions = map[string]Version{s.Recommended: {Source: "url", Artifacts: map[Platform]Artifact{
+				p: {URL: "https://example.com/x", SHA256: testSHA, Format: tc.format, Scope: tc.artifact},
+			}}}
+			if got := s.ScopeFor(s.Recommended, p); got != tc.want {
+				t.Errorf("ScopeFor = %q, want %q", got, tc.want)
+			}
+			errs := Validate(s)
+			if tc.wantErr == "" && len(errs) > 0 || tc.wantErr != "" && !hasErr(errs, tc.wantErr) {
+				t.Errorf("errs = %v, want %q", errs, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidate_Homepage(t *testing.T) {
+	t.Parallel()
+	for homepage, ok := range map[string]bool{
+		"": true, "https://example.com/a": true,
+		"http://example.com": false, "example.com": false, "https://": false,
+		"https://example.com/a b": false, "https://example.com/\x1b]8;;": false,
+	} {
+		s := goodSoftware()
+		s.Homepage = homepage
+		if got := !hasErr(Validate(s), "homepage"); got != ok {
+			t.Errorf("homepage %q valid = %v, want %v", homepage, got, ok)
+		}
+	}
+}

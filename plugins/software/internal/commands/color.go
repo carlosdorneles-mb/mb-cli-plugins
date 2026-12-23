@@ -1,0 +1,97 @@
+package commands
+
+import (
+	"io"
+	"os"
+	"strconv"
+	"strings"
+)
+
+// The 16 ANSI colors follow the person's terminal theme, so they stay
+// readable on a light and on a dark background.
+const (
+	ansiReset  = "\x1b[0m"
+	ansiBold   = "\x1b[1m"
+	ansiDim    = "\x1b[2m"
+	ansiGreen  = "\x1b[32m"
+	ansiYellow = "\x1b[33m"
+)
+
+// ColorEnabled reports whether w is a terminal that wants color.
+func ColorEnabled(getenv func(string) string, w io.Writer) bool {
+	if getenv("NO_COLOR") != "" || getenv("TERM") == "dumb" {
+		return false
+	}
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// statusColor highlights what asks for attention. A software that is not
+// installed stays plain, so green only marks what is installed and current.
+func statusColor(status string, installed bool) string {
+	switch {
+	case status == "unavailable":
+		return ansiDim
+	case status != "ok":
+		return ansiYellow
+	case installed:
+		return ansiGreen
+	}
+	return ""
+}
+
+// LinksEnabled reports whether w is a terminal known to understand OSC 8
+// links. It follows the rule mb uses for its own messages, MB_HYPERLINKS
+// included.
+func LinksEnabled(getenv func(string) string, w io.Writer) bool {
+	switch getenv("MB_HYPERLINKS") {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+	if !ColorEnabled(getenv, w) {
+		return false
+	}
+	switch getenv("TERM_PROGRAM") {
+	case "iTerm.app", "WezTerm", "vscode":
+		return true
+	}
+	if getenv("KITTY_WINDOW_ID") != "" || getenv("WT_SESSION") != "" {
+		return true
+	}
+	v, err := strconv.Atoi(getenv("VTE_VERSION"))
+	return err == nil && v >= 5000
+}
+
+func link(text, url string) string {
+	return "\x1b]8;;" + url + "\x1b\\" + text + "\x1b]8;;\x1b\\"
+}
+
+// listRow is what paintList needs to find and style in one line of the list.
+type listRow struct{ name, homepage, status, color string }
+
+// paintList styles an already aligned list, header first: escapes inside the
+// cells would count as width and break the columns. The name opens each line
+// and the status closes it.
+func paintList(text string, rows []listRow, color, links bool) string {
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	if color {
+		lines[0] = ansiBold + lines[0] + ansiReset
+	}
+	for i, r := range rows {
+		line := lines[i+1]
+		if color && r.color != "" {
+			line = strings.TrimSuffix(line, r.status) + r.color + r.status + ansiReset
+		}
+		if links && r.homepage != "" {
+			line = link(r.name, r.homepage) + strings.TrimPrefix(line, r.name)
+		}
+		lines[i+1] = line
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
