@@ -29,31 +29,31 @@ setup:
           rm -f "$d/applications/postman.desktop" "$d/icons/postman.png"
       description: Take the app out of the applications menu
       os: linux
-recommended: 11.119.3
+recommended: 12.42.2
 versions:
-  11.119.3:
+  12.42.2:
     source: url
     artifacts:
       linux/amd64:
-        url: https://dl.pstmn.io/download/version/11.119.3/linux_64
-        sha256: 288abecb23e8d4027f8c63b9bf3a5f0c10d5507f6afbdfdf9677cc86d18f1346
+        url: https://dl.pstmn.io/download/version/12.42.2/linux64
+        sha256: 9de8e0f17586f2b229251cdf51562e3e39fc774cef30ddf477d0dc039b61f8a3
         format: tar.gz
         bin: [Postman/app/Postman]
       linux/arm64:
-        url: https://dl.pstmn.io/download/version/11.119.3/linux_arm64
-        sha256: b6c82f46d0ea266448b90010dd1ba47899539274d56741d28f5ecb7d35c76742
+        url: https://dl.pstmn.io/download/version/12.42.2/linuxarm64
+        sha256: 687e1f48a34669b011749df47ec5220f361a3f72d186742aff72e7de09ec0dde
         format: tar.gz
         bin: [Postman/app/Postman]
       darwin/amd64:
-        url: https://dl.pstmn.io/download/version/11.119.3/osx_64
-        sha256: 38996afe8fc0077a9c67c7fc792ce20656c35c1be1355c6aa5bb99afa7aec5aa
+        url: https://dl.pstmn.io/download/version/12.42.2/osx64
+        sha256: 36c06361a58ac33c0e62fdbef759a76d8ec888c84f243b9a03c00e826df9e480
         format: zip
         app: Postman
         verify:
           type: plist
       darwin/arm64:
-        url: https://dl.pstmn.io/download/version/11.119.3/osx_arm64
-        sha256: 4eec94a42993367c1dd2a0f3ace8fa43180021d7fbc185efe077a16028ae72a9
+        url: https://dl.pstmn.io/download/version/12.42.2/osx_arm64
+        sha256: 9247d5e4327f89b22cae04aa8cf2b49b0984995dd6e0e1043188256ca95e13b3
         format: zip
         app: Postman
         verify:
