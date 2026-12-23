@@ -2,31 +2,31 @@ name: claude-code
 description: Claude Code, the agentic coding tool for the terminal
 homepage: https://code.claude.com/docs/en/overview
 kind: cli
-recommended: 2.1.352
+recommended: 2.1.357
 versions:
-  2.1.352:
+  2.1.357:
     source: url
     verify:
       type: command
       bin: claude
     artifacts:
       linux/amd64:
-        url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.352/linux-x64/claude
-        sha256: 8bc94a846d365351c589c3e249b3c15de0f4fa7b17e32b903ad137d9cfdfa2fa
+        url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.357/linux-x64/claude
+        sha256: 13a0a73b1ffac5dd027d6ae91715fe2d23f5c64d6a48ddf70b7012f9ece5dc62
         format: binary
         bin: [claude]
       linux/arm64:
-        url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.352/linux-arm64/claude
-        sha256: c8cb45c2b0d99c8ff8c8d5c82bee3164a367da500de74635afb656278edf8588
+        url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.357/linux-arm64/claude
+        sha256: 24c6673a7169401174a57bda888e38ed27fa0d8823b6214db9c90d907b285754
         format: binary
         bin: [claude]
       darwin/amd64:
-        url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.352/darwin-x64/claude
-        sha256: 172c1ec0299008064dc4247800cdfa93099a24d820832b159ca30295f8e4bdc0
+        url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.357/darwin-x64/claude
+        sha256: e391db5626b40e5423be5dbf42ab45edcb13b23557098286a8226768111917a9
         format: binary
         bin: [claude]
       darwin/arm64:
-        url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.352/darwin-arm64/claude
-        sha256: 366bea1a9845844a54b928f99fb746a1c1924c3eaceac684b9f601e7a65d5148
+        url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.357/darwin-arm64/claude
+        sha256: c48f67bce7a56f3ee13922cb03cc0e5eaf5ced60bd23b4b367d9c77e6dc9d091
         format: binary
         bin: [claude]

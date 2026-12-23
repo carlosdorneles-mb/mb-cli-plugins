@@ -4,6 +4,7 @@ homepage: https://www.postman.com
 flatpak: com.getpostman.Postman
 kind: app
 setup:
+  ask: false
   after_install:
     - run:
         - sh

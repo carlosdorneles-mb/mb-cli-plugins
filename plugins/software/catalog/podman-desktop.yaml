@@ -5,6 +5,7 @@ flatpak: io.podman_desktop.PodmanDesktop
 kind: app
 companions: [podman]
 setup:
+  ask: false
   after_install:
     # The download has no icon file outside the app's own archive.
     - run:
