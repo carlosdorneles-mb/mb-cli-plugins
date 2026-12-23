@@ -77,7 +77,7 @@ func TestInstallSystem_NoSudo_RefusedBeforeAnyDownload(t *testing.T) {
 	if !errors.Is(err, ErrNeedsAdmin) {
 		t.Fatalf("err = %v, want ErrNeedsAdmin", err)
 	}
-	if want := "tool requires admin rights (sudo) and this account has none"; err.Error() != want {
+	if want := "tool requires admin rights (sudo), which were not granted"; err.Error() != want {
 		t.Fatalf("err = %q, want %q", err, want)
 	}
 	if n := f.hits.Load(); n != 0 {

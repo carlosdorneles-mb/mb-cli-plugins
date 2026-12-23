@@ -59,6 +59,9 @@ func systemRecordError(name string) error {
 // installed outside this plugin, that the update of one name starts from.
 type UpdateHooks struct {
 	Before, After func(name, version string) error
+	// Leave keeps a software as it is, before anything runs for it: skipped
+	// when it gives a reason, failed when it gives an error. Nil leaves none.
+	Leave func(name string) (reason string, err error)
 	// Done gets each result as soon as it is final. With an error, res.Changed
 	// says the software did move and only its setup failed.
 	Done     func(name string, res Result, err error)
@@ -203,6 +206,13 @@ func (s *Service) updateOne(ctx context.Context, req Request, rec store.Record, 
 	target, ok := sw.RecommendedFor(s.CurrentHost())
 	if !ok && !revoked {
 		return Result{Name: name, Version: rec.Version, Skipped: true, Reason: "no version for this machine"}, nil
+	}
+	if hooks.Leave != nil {
+		if reason, err := hooks.Leave(name); err != nil {
+			return Result{}, err
+		} else if reason != "" {
+			return Result{Name: name, Version: rec.Version, Skipped: true, Reason: reason}, nil
+		}
 	}
 	moves := ok && target != rec.Version
 	if moves && hooks.Before != nil {

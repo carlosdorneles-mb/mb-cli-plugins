@@ -22,8 +22,11 @@ var ErrNeedsAdmin = errors.New("requires admin")
 type adminError struct{ name string }
 
 func (e *adminError) Error() string {
-	return e.name + " requires admin rights (sudo) and this account has none"
+	return e.name + " requires admin rights (sudo), which were not granted"
 }
+
+// NeedsAdmin is the error of an operation on name that sudo was refused for.
+func NeedsAdmin(name string) error { return &adminError{name} }
 
 func (e *adminError) Is(target error) bool { return target == ErrNeedsAdmin }
 
@@ -104,6 +107,38 @@ func (s *Service) planSystem(name, version string, ver catalog.Version) (plan, e
 	return p, nil
 }
 
+// NeedsSudo reports whether Install of req would run a command with sudo. What
+// Install refuses needs none.
+func (s *Service) NeedsSudo(ctx context.Context, req Request) bool {
+	p, err := s.plan(req)
+	if err != nil || !p.system {
+		return false
+	}
+	st, err := s.Layout.LoadState()
+	if err != nil {
+		return false
+	}
+	if rec, had := st.Records[req.Name]; had && rec.Scope != "system" {
+		return false
+	}
+	noop, have := s.nothingToInstall(ctx, req, p, st)
+	return !noop && have == ""
+}
+
+// nothingToInstall says that the record is at the version of p already, or
+// which installed version, taken there by apt, makes the install needless.
+func (s *Service) nothingToInstall(ctx context.Context, req Request, p plan, st store.State) (noop bool, have string) {
+	rec, recorded := st.Records[req.Name]
+	if !recorded {
+		return false, ""
+	}
+	rec, _ = s.Live(ctx, rec)
+	if rec.Scope == "system" && rec.Version == p.version && !req.Force {
+		return true, ""
+	}
+	return false, s.alreadyThere(ctx, req, rec, p.version)
+}
+
 // installSystem downloads and verifies the package as the current user and
 // only then hands it to sudo. Nothing under the user's home changes except
 // the state file, and that is written last.
@@ -116,13 +151,7 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 	if err != nil {
 		return res, err
 	}
-	rec, recorded := seen.Records[name]
-	rec, _ = s.Live(ctx, rec)
-	noop := recorded && rec.Scope == "system" && rec.Version == p.version && !req.Force
-	have := ""
-	if recorded && !noop {
-		have = s.alreadyThere(ctx, req, rec, p.version)
-	}
+	noop, have := s.nothingToInstall(ctx, req, p, seen)
 	// Checked before the lock, the work dir and the download: an account
 	// without sudo must not wait for a file it can never install.
 	if !noop && have == "" && !s.canSudo(ctx) {

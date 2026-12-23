@@ -23,13 +23,15 @@ func (r Reported) Unwrap() error { return r.Err }
 // version. --force (MB_FLAG_FORCE) reinstalls, pinned ones included. One that is
 // named and came from outside as a system package is taken over; without a
 // name, the person is asked about the outdated ones, before anything changes,
-// and those that need no update are only recorded.
+// and those that need no update are only recorded. What needs sudo is named
+// before anything changes: the person can leave it out, and the password is
+// asked for once.
 func Update(ctx context.Context, e Env, args []string) error {
 	if len(args) > 1 {
 		return errors.New("usage: update [<software>] [--force]")
 	}
 	if len(args) == 1 {
-		return update(ctx, e, args[0], func(_ string, r installer.Result, err error) {
+		return update(ctx, e, args[0], nil, func(_ string, r installer.Result, err error) {
 			if err == nil || r.Changed {
 				printResult(e, r)
 			}
@@ -58,19 +60,31 @@ func updateAll(ctx context.Context, e Env) error {
 		return nil
 	}
 
+	changes := toMove(ctx, e, st)
+	leave, err := sudoForUpdate(ctx, e, changes, outside)
+	if err != nil {
+		return err
+	}
+
 	t := newTally(e)
 	names := append([]string{""}, outside...)
 	for _, name := range slices.Concat(sortedNames(st.Records), outside, sortedNames(fresh)) {
 		t.width = max(t.width, len(name))
 	}
-	e.Live.Expect(toMove(ctx, e, st) + len(outside))
+	moving := len(outside)
+	for _, c := range changes {
+		if reason, err := leave(c.name); reason == "" && err == nil {
+			moving++
+		}
+	}
+	e.Live.Expect(moving)
 	var errs []error
 	for i, name := range names {
 		if i == 0 && len(st.Records) == 0 {
 			continue
 		}
 		failed := t.failed
-		err := update(ctx, e, name, t.add)
+		err := update(ctx, e, name, leave, t.add)
 		if errors.Is(err, mbkit.ErrCanceled) || ctx.Err() != nil {
 			return err
 		}
@@ -87,19 +101,28 @@ func updateAll(ctx context.Context, e Env) error {
 	return t.finish(errs)
 }
 
-// toMove counts the installed software an update of everything changes.
-func toMove(ctx context.Context, e Env, st store.State) int {
-	force, n := e.Getenv("MB_FLAG_FORCE") == "1", 0
-	for name, rec := range st.Records {
+// toMove lists the installed software an update of everything changes.
+func toMove(ctx context.Context, e Env, st store.State) []change {
+	force := e.Getenv("MB_FLAG_FORCE") == "1"
+	var list []change
+	for _, name := range sortedNames(st.Records) {
 		if _, runs := e.Svc.Catalog[name].RecommendedFor(e.Svc.CurrentHost()); !runs {
 			continue
 		}
-		rec, _ = e.Svc.Live(ctx, rec)
-		if force || e.Svc.UpdateTarget(name, rec, force) != rec.Version {
-			n++
+		rec, have := e.Svc.Live(ctx, st.Records[name])
+		target := e.Svc.UpdateTarget(name, rec, force)
+		if !force && target == rec.Version {
+			continue
 		}
+		if have == "" {
+			have = rec.Version
+		}
+		list = append(list, change{
+			name: name, from: have, to: target,
+			sudo: e.Svc.NeedsSudo(ctx, installer.Request{Name: name, Force: force}),
+		})
 	}
-	return n
+	return list
 }
 
 // outsidePackages finds the system packages from outside: the names of those
@@ -135,22 +158,12 @@ func agreeOutside(ctx context.Context, e Env, names []string) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
-	have, target := map[string]string{}, map[string]string{}
-	nameWidth, haveWidth := 0, 0
-	for _, n := range names {
-		have[n] = ownState(ctx, e, st, e.Svc.Catalog[n]).version
-		target[n], _ = e.Svc.Catalog[n].RecommendedFor(e.Svc.CurrentHost())
-		nameWidth, haveWidth = max(nameWidth, len(n)), max(haveWidth, len(have[n]))
+	list := make([]change, len(names))
+	for i, n := range names {
+		target, _ := e.Svc.Catalog[n].RecommendedFor(e.Svc.CurrentHost())
+		list[i] = change{name: n, from: ownState(ctx, e, st, e.Svc.Catalog[n]).version, to: target}
 	}
-	fmt.Fprintln(e.Err, paint(e.ErrColor, ansiBold+ansiYellow, "These system packages were installed outside mb and are outdated:"))
-	for _, n := range names {
-		// Padded outside the paint: the escapes would count as width.
-		fmt.Fprintf(e.Err, "  %s%*s  %s%*s -> %s\n",
-			paint(e.ErrColor, ansiBold, n), nameWidth-len(n), "",
-			paint(e.ErrColor, ansiDim, have[n]), haveWidth-len(have[n]), "",
-			paint(e.ErrColor, ansiGreen, target[n]))
-	}
-	fmt.Fprintln(e.Err)
+	printChanges(e, "These system packages were installed outside mb, are outdated and need sudo:", list)
 	err = e.Confirm(ctx, "Update them too?")
 	switch {
 	case errors.Is(err, mbkit.ErrDeclined):
@@ -166,7 +179,7 @@ func agreeOutside(ctx context.Context, e Env, names []string) ([]string, error) 
 
 // update runs the update of name, or of everything installed when it is "".
 // done gets each software as it ends.
-func update(ctx context.Context, e Env, name string, done func(string, installer.Result, error)) error {
+func update(ctx context.Context, e Env, name string, leave func(string) (string, error), done func(string, installer.Result, error)) error {
 	from, current, err := takeOver(ctx, e, name, func(r installer.Result) { done(name, r, nil) })
 	if err != nil || current {
 		return err
@@ -181,6 +194,7 @@ func update(ctx context.Context, e Env, name string, done func(string, installer
 			return agreed.runBefore(ctx, e)
 		},
 		After:    func(string, string) error { return agreed.runAfter(ctx, e) },
+		Leave:    leave,
 		Done:     done,
 		TakeOver: from,
 	})

@@ -192,7 +192,7 @@ Sobre os pacotes `.deb`:
 
   ```console
   $ mb software update
-  These system packages were installed outside mb and are outdated:
+  These system packages were installed outside mb, are outdated and need sudo:
     docker-desktop  4.98.0-245422 -> 4.99.0
 
   Update them too?
@@ -278,6 +278,30 @@ $ mb software info podman
 ...
 Companion of: podman-desktop
 ```
+
+## Senha do `sudo`
+
+Só os softwares de escopo `system` e os pacotes `.deb` do sistema pedem `sudo`. O plugin descobre quais são antes de mudar qualquer coisa, e pede a senha uma vez, no início:
+
+```console
+$ mb software update
+These need sudo:
+  docker-desktop  4.99.0-245822 -> 4.103.0
+
+Update it too?
+```
+
+| Resposta | O que acontece |
+|---|---|
+| Sim (já vem marcada) | Pede a senha e atualiza todos. |
+| Não | Pula só os que precisam de `sudo` e atualiza os demais. Os pulados aparecem como `skipped (needs sudo)`, e o comando sai com `0`. |
+| <kbd>Esc</kbd> | Cancela com `130`, sem atualizar nada. |
+
+- Sem senha válida, os que precisam de `sudo` falham, os demais seguem e o comando sai com `1`.
+- `install` e `remove` com vários softwares escolhidos fazem a mesma pergunta, se algum deles não precisar de `sudo`. `--yes` pula a pergunta, não a senha.
+- Com um software só, não há pergunta: a senha vem antes do download.
+- Sem terminal ou com `--no-interactive`, não há pergunta: eles são atualizados se o `sudo` já estiver liberado.
+- O `sudo` guarda a senha por um tempo, em geral 15 minutos. Se ele vencer durante um download longo, a senha é pedida de novo.
 
 ## Comandos de configuração
 
@@ -624,7 +648,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
   Em outras versões do Ubuntu, ficam `unavailable`. O `apt upgrade` também atualiza esses pacotes.
 - **`redis-cli`:** no Ubuntu 24.04 ou mais novo, é o pacote oficial da Redis, em espaço de usuário, só com o `redis-cli`. No macOS, é a fórmula `redis` do brew, que traz também o servidor, sem iniciá-lo.
 - **`podman-desktop`:** é só a interface. No Ubuntu, ele precisa do `podman`, que o `install` oferece como [complemento](#complementos).
-- **Atalho no menu de `podman-desktop` e `postman` (Linux):** o plugin só copia sozinho o atalho de um `.deb`. Nesses dois, o `install` oferece criá-lo como [comando de configuração](#comandos-de-configuração). Para não criar, responda não ou use `--without-setup`. Quem recusou abre o app pelo terminal. O `update` não cria o atalho: para tê-lo depois, remova e instale de novo. O do `podman-desktop` tem ícone genérico.
+- **Atalho no menu de `podman-desktop` e `postman` (Linux):** o plugin só copia sozinho o atalho de um `.deb`. Nesses dois, o `install` o cria com um [comando de configuração](#comandos-de-configuração), sem perguntar. Para não criar, use `--without-setup`. Quem recusou abre o app pelo terminal. O `update` não cria o atalho: para tê-lo depois, remova e instale de novo. O do `podman-desktop` tem ícone genérico.
 - **Software com `init` (`nvm`):** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info <software>` mostra, a linha a acrescentar uma vez: `[ -f '<dados>/init.sh' ] && . '<dados>/init.sh'`. A cada instalação, `shell/<software>.sh` passa a apontar para a versão nova, e só shells novos a carregam. Os dados da ferramenta ficam fora da pasta da versão (o `nvm` guarda as versões do Node em `~/.nvm`), então sobrevivem ao `update` e ao `remove`.
 - **`source: uv` (`poetry`):** precisa do `uv`, que o `install` oferece como [complemento](#complementos). Sem ele, a instalação para com a dica `mb software install uv`; com ele já instalado, removê-lo não quebra o comando, mas o próximo `update` precisa dele. O ambiente usa um Python que o `uv` gerencia (em `~/.local/share/uv/python`); se esse Python sair (`uv python uninstall`), o comando quebra, e `mb software update --force <software>` refaz o ambiente. As dependências do pacote são resolvidas na hora: duas instalações da mesma versão podem trazer dependências diferentes.
 - **`pyenv` e `goenv`:** o plugin instala o comando; os shims ainda pedem a linha de `init` no `~/.zshrc` ou `~/.bashrc` (veja a documentação de cada um).

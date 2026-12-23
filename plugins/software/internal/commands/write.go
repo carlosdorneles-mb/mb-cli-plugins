@@ -19,6 +19,8 @@ type job struct {
 	setup setup
 	// needs names the companions that are in the same install.
 	needs []string
+	// skip says the person left it out because it needs sudo.
+	sudo, skip bool
 	// err is what already rules it out, found before any change.
 	err error
 }
@@ -69,6 +71,10 @@ func Install(ctx context.Context, e Env, args []string) error {
 	failed := map[string]bool{}
 	var errs []error
 	for _, j := range jobs {
+		if j.skip {
+			t.result(installer.Result{Name: j.req.Name, Skipped: true, Reason: reasonNoSudo})
+			continue
+		}
 		err := j.err
 		if i := slices.IndexFunc(j.needs, func(c string) bool { return failed[c] }); err == nil && i >= 0 {
 			err = fmt.Errorf("%s was not installed, because of its companion %s", j.req.Name, j.needs[i])
@@ -154,19 +160,40 @@ func planInstall(ctx context.Context, e Env, names []string) ([]job, error) {
 		place(main)
 	}
 
+	sudo, err := sudoForInstall(ctx, e, jobs, len(names) > 1 && !yes)
+	if err != nil {
+		return nil, err
+	}
 	st, err := e.Svc.Layout.LoadState()
 	if err != nil {
 		return nil, err
 	}
 	total := 0
 	for i, j := range jobs {
-		if j.err != nil {
+		if j.err != nil || j.skip {
 			continue
 		}
 		total++
 		target := targetOf(e, j.req)
 		if jobs[i].setup, err = askSetup(ctx, e, j.req.Name, target, installOperation(st, j.req.Name, target), yes); err != nil {
 			return nil, err
+		}
+	}
+	if sudo {
+		// After the questions: leaving one of them must not cost a password.
+		granted, err := openSudo(ctx, e)
+		if err != nil {
+			return nil, err
+		}
+		for i, j := range jobs {
+			if granted || !j.sudo || j.err != nil {
+				continue
+			}
+			jobs[i].err = installer.NeedsAdmin(j.req.Name)
+			total--
+			if len(names) == 1 {
+				return nil, jobs[i].err // before its companions go in
+			}
 		}
 	}
 	e.Live.Expect(total)
@@ -297,17 +324,41 @@ func Remove(ctx context.Context, e Env, args []string) error {
 		companions = append(companions, more...)
 	}
 	all := slices.Concat(names, companions)
-	if err := confirmOriginals(ctx, e, st, all); err != nil {
+	var changes []change
+	for _, n := range all {
+		changes = append(changes, change{name: n, from: st.Records[n].Version, sudo: removalNeedsSudo(st.Records[n])})
+	}
+	sudo, others := split(changes)
+	agreed := len(sudo) > 0
+	if agreed && len(names) > 1 && len(others) > 0 && e.Getenv("MB_YES") != "1" {
+		if agreed, err = agreeSudo(ctx, e, "Remove", sudo, true); err != nil {
+			return err
+		}
+	}
+	going := all
+	if !agreed {
+		going = slices.DeleteFunc(slices.Clone(all), func(n string) bool { return removalNeedsSudo(st.Records[n]) })
+	}
+	if err := confirmOriginals(ctx, e, st, going); err != nil {
 		return err
 	}
-	setups, err := removalSetups(ctx, e, all)
+	setups, err := removalSetups(ctx, e, going)
 	if err != nil {
 		return err
 	}
+	granted := true
+	if agreed {
+		if granted, err = openSudo(ctx, e); err != nil {
+			return err
+		}
+		if !granted && len(names) == 1 {
+			return installer.NeedsAdmin(sudo[0].name)
+		}
+	}
 	// Removing the files of one in the home is instant and shows no step.
 	steps := 0
-	for _, n := range all {
-		if rec := st.Records[n]; rec.Source == "brew" || rec.Scope == "system" && !rec.Preexisting {
+	for _, n := range going {
+		if rec := st.Records[n]; rec.Source == "brew" || granted && removalNeedsSudo(rec) {
 			steps++
 		}
 	}
@@ -326,22 +377,32 @@ func Remove(ctx context.Context, e Env, args []string) error {
 	for _, n := range all {
 		t.width = max(t.width, len(n))
 	}
-	failed := map[string]bool{}
+	stays := map[string]bool{}
 	var errs []error
 	for i, n := range all {
 		if i >= len(names) {
 			mains := companionTo(e, st, n)
-			if j := slices.IndexFunc(mains, func(m string) bool { return failed[m] }); j >= 0 {
-				e.log("info", n+" stays installed, because the removal of "+mains[j]+" failed")
+			if j := slices.IndexFunc(mains, func(m string) bool { return stays[m] }); j >= 0 {
+				e.log("info", n+" stays installed, because "+mains[j]+" was not removed")
 				continue
 			}
 		}
-		err := removeOne(ctx, e, n, setups[n], func(_ Env, r installer.Result) { t.removed(r) })
+		var err error
+		switch needs := removalNeedsSudo(st.Records[n]); {
+		case needs && !agreed:
+			stays[n] = true
+			t.result(installer.Result{Name: n, Version: st.Records[n].Version, Skipped: true, Reason: reasonNoSudo})
+			continue
+		case needs && !granted:
+			err = installer.NeedsAdmin(n)
+		default:
+			err = removeOne(ctx, e, n, setups[n], func(_ Env, r installer.Result) { t.removed(r) })
+		}
 		if errors.Is(err, mbkit.ErrCanceled) || ctx.Err() != nil {
 			return err
 		}
 		if err != nil {
-			failed[n] = true
+			stays[n] = true
 			errs = append(errs, err)
 			t.fail(err)
 		}

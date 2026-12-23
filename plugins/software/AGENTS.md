@@ -52,7 +52,7 @@ HOME="$T" PATH="$T/fake:$PATH" MB_PLUGIN_DIR="$PWD" MB_PLUGIN_DATA="$T/data" \
 
 ## Regras do código
 
-- **Perguntas antes da primeira mudança.** Cancelar uma delas não instala nem remove nada. No `update`, a pergunta de `setup` de cada software vem logo antes dele.
+- **Perguntas antes da primeira mudança.** Cancelar uma delas não instala nem remove nada. No `update`, a pergunta de `setup` de cada software vem logo antes dele. O que precisa de `sudo` é listado antes de tudo, e a senha vem depois das perguntas (`internal/commands/sudo.go`).
 - **Nada roda como root sem `sha256`.** Só o `apt-get`, o `dpkg` e o `installer` recebem `sudo`, com caminho absoluto do arquivo já conferido.
 - **O que é da pessoa fica.** O plugin não sobrescreve link, pasta, app ou atalho sem registro no estado. Pacote que já estava na máquina (`Preexisting`) é atualizado com `--no-remove`, e o `remove` só esquece o registro. A exceção é o comando solto em `~/.local/bin` (`internal/installer/loose.go`): arquivo comum, com nome de comando do catálogo e versão legível, é assumido, trocado e removido como do plugin. Link nunca entra nessa regra, e apagar os originais pede confirmação com os caminhos.
 - **Versão revogada nunca passa por em dia**, nem ao registrar uma cópia de fora.
