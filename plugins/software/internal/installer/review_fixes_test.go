@@ -196,3 +196,26 @@ func TestInstallSystem_NewerOnTheSystem(t *testing.T) {
 		})
 	}
 }
+
+// Docker's packages are 5:29.10.2, and the catalog says 29.11.0: with the
+// epoch dpkg would call the installed one newer and no update would go in.
+func TestNewerInstalled_LeavesTheEpochOut(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ version, want string }{
+		{"29.11.0", "29.10.2-1"},
+		{"5:29.11.0", "5:29.10.2-1"},
+	} {
+		f := newFixture(t)
+		var compared string
+		f.runner.hook = func(c verify.Cmd) (string, bool, error) {
+			if c.Name == "dpkg-query" {
+				return "installed 5:29.10.2-1", true, nil
+			}
+			compared = c.Args[1]
+			return "", true, nil
+		}
+		if have := f.svc.newerInstalled(context.Background(), sysPkgName, tc.version); have != "5:29.10.2-1" || compared != tc.want {
+			t.Errorf("%s: have = %q, compared = %q, want %q", tc.version, have, compared, tc.want)
+		}
+	}
+}

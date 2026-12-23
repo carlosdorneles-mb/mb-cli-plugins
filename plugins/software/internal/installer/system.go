@@ -368,7 +368,13 @@ func (s *Service) newerInstalled(ctx context.Context, pkg, version string) strin
 	if have == "" {
 		return ""
 	}
-	if _, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg", Args: []string{"--compare-versions", have, "gt", version}}); err != nil {
+	// Catalog versions leave the Debian epoch out, and dpkg would order any
+	// 5:29.10 after 29.11: the package would never be updated.
+	compared := have
+	if _, rest, ok := strings.Cut(have, ":"); ok && !strings.Contains(version, ":") {
+		compared = rest
+	}
+	if _, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg", Args: []string{"--compare-versions", compared, "gt", version}}); err != nil {
 		return ""
 	}
 	return have
