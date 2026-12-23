@@ -106,3 +106,27 @@ func TestInstallSystem_MarksAPackageThatWasThere(t *testing.T) {
 		}
 	}
 }
+
+// apt moved the package first: an update only has to write that down.
+func TestUpdate_PackageAlreadyMovedByApt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.addSystem("deb", "1.0.0", false)
+	f.addSystem("deb", "1.1.0", false)
+	f.sw.Recommended = "1.0.0"
+	f.svc.Catalog["tool"] = f.sw
+	f.mustInstall(Request{Name: "tool"})
+	hits, calls := f.hits.Load(), len(f.sudoCalls())
+
+	f.sw.Recommended = "1.1.0"
+	f.svc.Catalog["tool"] = f.sw
+	f.withPackage(sysPkgName, "1:1.1.0-1")
+	f.svc.CanSudo = func(context.Context) bool { return false }
+	res, err := f.update("tool", false)
+	if err != nil || len(res) != 1 || res[0].Changed || res[0].Reason != "the system has 1:1.1.0-1" {
+		t.Fatalf("update = %+v, %v", res, err)
+	}
+	if rec, _ := f.record(); rec.Version != "1.1.0" || f.hits.Load() != hits || len(f.sudoCalls()) != calls {
+		t.Errorf("record = %+v, downloads = %d, sudo calls = %v", rec, f.hits.Load()-hits, f.sudoCalls())
+	}
+}

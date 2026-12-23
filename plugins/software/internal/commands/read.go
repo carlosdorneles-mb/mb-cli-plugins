@@ -133,7 +133,10 @@ func (s state) missing() []string {
 	return absentNames(s.companions)
 }
 
-func (s state) color() string {
+func (s state) color(sw catalog.Software) string {
+	if sw.Versions[s.version].Revoked && s.by == "mb" {
+		return ansiRed
+	}
 	if len(s.missing()) > 0 {
 		return ansiYellow
 	}
@@ -189,6 +192,18 @@ func ownState(ctx context.Context, e Env, st store.State, sw catalog.Software) s
 				s.status = statusOutsideNew
 			}
 			return s
+		}
+	}
+	// apt may have moved the package on since the record was made.
+	if rec.Scope == "system" && rec.Format == "deb" && !rec.Pinned {
+		have := e.Svc.PackageVersion(ctx, rec.Package)
+		if v := e.Svc.RevokedVersion(sw.Name, have); v != "" {
+			rec.Version, s.version = v, v
+		} else if c := compareOutside(have, target); have != "" && c >= 0 && compareOutside(have, rec.Version) > 0 {
+			rec.Version, s.version = target, target
+			if c > 0 {
+				s.version = have
+			}
 		}
 	}
 	s.status = listStatus(sw, target, e.Svc.CurrentPlatform(), rec, installed)

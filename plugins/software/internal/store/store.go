@@ -66,6 +66,10 @@ type Record struct {
 // keys case-insensitively.
 type State struct {
 	Records map[string]Record `json:"records"`
+	// Released names the system packages the person took from this plugin with
+	// remove. They are still on the machine, and only an update or install by
+	// name records them again.
+	Released map[string]bool `json:"released,omitempty"`
 }
 
 // BinLink maps a file name in Bin to a path relative to the version directory.
@@ -97,7 +101,7 @@ func (l Layout) ensureData() error { return os.MkdirAll(l.Data, 0o700) }
 func (l Layout) LoadState() (State, error) {
 	b, err := os.ReadFile(l.statePath())
 	if errors.Is(err, fs.ErrNotExist) {
-		return State{Records: map[string]Record{}}, nil
+		return State{Records: map[string]Record{}, Released: map[string]bool{}}, nil
 	}
 	if err != nil {
 		return State{}, fmt.Errorf("read state: %w", err)
@@ -108,6 +112,9 @@ func (l Layout) LoadState() (State, error) {
 	}
 	if s.Records == nil {
 		s.Records = map[string]Record{}
+	}
+	if s.Released == nil {
+		s.Released = map[string]bool{}
 	}
 	return s, nil
 }

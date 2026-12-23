@@ -63,7 +63,7 @@ func Info(ctx context.Context, e Env, args []string) error {
 		field("Name", sw.Name)
 		field("Description", sw.Description)
 	}
-	field("Status", paint(e.Color, current.color(), current.label(sw)))
+	field("Status", paint(e.Color, current.color(sw), current.label(sw)))
 	field("Installed", have)
 	field("Recommended", orDash(target))
 	field("Homepage", homepage)

@@ -142,3 +142,76 @@ func TestUpdateAll_AsksAboutOutdatedPackagesFromOutside(t *testing.T) {
 		}
 	}
 }
+
+func TestList_RecordsPackagesFromOutside(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, have, recorded, installed, status string }{
+		{"older", "1:1-1", "1-1", "1-1", "update available, needs sudo"},
+		{"same", "2-1", "2", "2", "ok"},
+		{"newer", "3-1", "2", "3-1", "ok"},
+		{"revoked", "4-1", "4", "4", "downgrade available, needs sudo, revoked"},
+	} {
+		f := withSystem(t, c.have)
+		bad := f.svc.Catalog["tool"].Versions["2"]
+		bad.Revoked = true
+		f.svc.Catalog["tool"].Versions["4"] = bad
+		var said string
+		f.svc.Log = func(level, msg string, _ ...string) {
+			if level == "info" {
+				said = msg
+			}
+		}
+		// The second list shows the same as the one that recorded it.
+		for range 2 {
+			f.out.Reset()
+			if got := statusOf(t, f, "tool"); got != c.status {
+				t.Errorf("%s: status = %q", c.name, got)
+			}
+			if row := rowsByName(f.out.String())["tool"]; row[3] != c.installed {
+				t.Errorf("%s: row = %v", c.name, row)
+			}
+		}
+		if said != "Now managed by mb: tool" {
+			t.Errorf("%s: said %q", c.name, said)
+		}
+		if rec := f.records(t)["tool"]; rec.Version != c.recorded || !rec.Preexisting {
+			t.Errorf("%s: record = %+v", c.name, rec)
+		}
+	}
+}
+
+func TestRemove_AReleasedPackageIsRecordedAgainOnlyByName(t *testing.T) {
+	t.Parallel()
+	f := withSystem(t, "2")
+	ctx, e := context.Background(), f.env()
+	if err := List(ctx, e, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove(ctx, e, []string{"tool"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, run := range map[string]func() error{
+		"list":   func() error { return List(ctx, e, nil) },
+		"update": func() error { return Update(ctx, e, nil) },
+	} {
+		if err := run(); err != nil || len(f.records(t)) != 0 {
+			t.Errorf("%s: err = %v, records = %v", name, err, f.records(t))
+		}
+	}
+	if err := Update(ctx, e, []string{"tool"}); err != nil || len(f.records(t)) != 1 {
+		t.Errorf("by name: err = %v, records = %v", err, f.records(t))
+	}
+}
+
+func TestUpdateAll_AsksAboutARevokedPackage(t *testing.T) {
+	t.Parallel()
+	f := withSystem(t, "3-1")
+	bad := f.svc.Catalog["tool"].Versions["2"]
+	bad.Revoked = true
+	f.svc.Catalog["tool"].Versions["3"] = bad
+	e, asked := f.env(), false
+	e.Confirm = func(context.Context, string) error { asked = true; return mbkit.ErrDeclined }
+	if err := Update(context.Background(), e, nil); err != nil || !asked || len(f.records(t)) != 0 {
+		t.Errorf("err = %v, asked = %v, records = %v", err, asked, f.records(t))
+	}
+}

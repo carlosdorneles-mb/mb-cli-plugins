@@ -68,14 +68,25 @@ type UpdateHooks struct {
 // SystemPackage is an installed Debian package.
 type SystemPackage struct{ Name, Version string }
 
-// Adopt records pkg, installed outside this plugin and not behind the catalog,
-// as name. It touches only the state file, so it needs no sudo, and a remove
-// leaves the package in place. The record takes the catalog version, as when
-// apt moves a package past it.
-func (s *Service) Adopt(name string, pkg SystemPackage) (Result, error) {
+// Adopt records pkg, installed outside this plugin, as name. It touches only
+// the state file, so it needs no sudo, and a remove leaves the package in
+// place. The record of one that is not behind the catalog takes the catalog
+// version, as when apt moves a package past it, but a revoked version is kept
+// as it is, or nothing would replace it.
+func (s *Service) Adopt(name string, pkg SystemPackage, behind bool) (Result, error) {
 	res := Result{Name: name, Version: pkg.Version}
-	version, ok := s.Catalog[name].RecommendedFor(s.CurrentHost())
-	if !ok || !aptPackageRe.MatchString(pkg.Name) {
+	target, ok := s.Catalog[name].RecommendedFor(s.CurrentHost())
+	version := target
+	if behind {
+		version = pkg.Version
+		if _, v, ok := strings.Cut(version, ":"); ok {
+			version = v // the Debian epoch
+		}
+	}
+	if v := s.RevokedVersion(name, pkg.Version); v != "" {
+		version = v
+	}
+	if !ok || !catalog.ValidVersion(version) || !aptPackageRe.MatchString(pkg.Name) {
 		return res, fmt.Errorf("%s: cannot manage the package %s", name, oneLine(pkg.Name))
 	}
 	unlock, err := s.Layout.Lock()
@@ -91,9 +102,10 @@ func (s *Service) Adopt(name string, pkg SystemPackage) (Result, error) {
 		return res, nil
 	}
 	st.Records[name] = store.Record{
-		Name: name, Version: version, Scope: "system", Source: s.Catalog[name].Versions[version].Source,
+		Name: name, Version: version, Scope: "system", Source: s.Catalog[name].Versions[target].Source,
 		Package: pkg.Name, Format: "deb", Preexisting: true,
 	}
+	delete(st.Released, name)
 	if err := s.Layout.SaveState(st); err != nil {
 		return res, fmt.Errorf("save state: %w", err)
 	}

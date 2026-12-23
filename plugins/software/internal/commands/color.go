@@ -16,6 +16,7 @@ const (
 	ansiRed    = "\x1b[31m"
 	ansiGreen  = "\x1b[32m"
 	ansiYellow = "\x1b[33m"
+	ansiCyan   = "\x1b[36m"
 )
 
 // ColorEnabled reports whether w is a terminal that wants color.
@@ -41,12 +42,16 @@ func isTerminal(w io.Writer) bool {
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
-// statusColor highlights what asks for attention.
+// statusColor tells apart what mb updates by itself (cyan) from what the person
+// has to look at (yellow). What is not installed has no color, sudo or not.
 func statusColor(status string) string {
+	if strings.HasPrefix(status, "update available") || strings.HasPrefix(status, "downgrade available") {
+		return ansiCyan
+	}
 	switch status {
 	case "ok":
 		return ansiGreen
-	case "not installed", statusOutside, statusOutsideNew:
+	case "not installed", "needs sudo", statusOutside, statusOutsideNew:
 		return ""
 	case "unavailable":
 		return ansiDim

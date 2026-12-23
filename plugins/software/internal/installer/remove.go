@@ -57,6 +57,9 @@ func (s *Service) Remove(ctx context.Context, name string) (Result, error) {
 	}
 
 	delete(st.Records, name)
+	if rec.Scope == "system" && rec.Preexisting {
+		st.Released[name] = true
+	}
 	if err := s.Layout.SaveState(st); err != nil {
 		return Result{}, fmt.Errorf("%s was removed but is still recorded (save state: %w); run remove again", name, err)
 	}

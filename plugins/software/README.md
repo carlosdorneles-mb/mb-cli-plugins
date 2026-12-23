@@ -105,7 +105,7 @@ A coluna `STATUS` mostra o estado:
 | `downgrade available` | O catálogo voltou a recomendada para uma versão mais antiga que a instalada, e o `update` vai para ela. |
 | `needs sudo` | Não está instalado, e instalar pede administrador. Também aparece depois dos dois estados acima (`update available, needs sudo`). O `list` não confere se a sua conta tem. |
 | `installed outside mb` | O plugin achou uma cópia instalada de outro jeito (`apt`, `brew`, à mão). A coluna `INSTALLED` traz a versão dela, ou `-` se não der para saber, e o `info` mostra onde ela está (veja [Limites conhecidos](#limites-conhecidos)). |
-| `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. Se for um pacote `.deb` do sistema, o `update` pode [assumi-la](#atualizar-uma-cópia-de-fora); se não, atualize pela ferramenta que a instalou. |
+| `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. Um pacote `.deb` do sistema só fica assim depois de um `remove`, e o `update <software>` o [assume de novo](#atualizar-uma-cópia-de-fora). Os demais, atualize pela ferramenta que a instalou. |
 | `newer, installed outside mb` | Essa cópia é mais nova que a recomendada. |
 | `ok, missing <software>` | O software está instalado pelo plugin, mas falta um complemento dele (veja [Complementos](#complementos)). Também aparece depois de outros estados. |
 | `not installed, hidden` | O software é oculto e só aparece com `--all` enquanto não está instalado. |
@@ -115,7 +115,18 @@ A coluna `STATUS` mostra o estado:
 | `update available, revoked` | A versão instalada foi revogada, e o próximo `update` a troca, mesmo fixada. |
 | `unavailable` | Nenhuma versão serve para esta máquina (sem download para ela, ou limitada pelo campo `os`). |
 
-Em terminal, `ok` sai em verde, `unavailable` em cinza e o que pede atenção em amarelo; `not installed`, `installed outside mb` e `newer, installed outside mb` ficam sem cor. Na coluna `INSTALLED`, a versão de uma cópia instalada por fora sai apagada, para separar do que o plugin instalou. Em pipe ou com `NO_COLOR`, tudo sai sem cor. Em terminal que aceita links, o nome abre o site do software.
+Em terminal, a cor separa os estados:
+
+| Cor | Estados |
+|---|---|
+| Verde | `ok` |
+| Ciano | `update available` e `downgrade available`: o `mb software update` resolve |
+| Amarelo | `outdated, installed outside mb`, `missing <software>`, `version not in catalog` e `not in catalog`: pede a sua atenção |
+| Vermelho | `revoked`: a versão instalada foi revogada |
+| Cinza | `unavailable` |
+| Sem cor | `not installed`, `needs sudo`, `installed outside mb` e `newer, installed outside mb` |
+
+Na coluna `INSTALLED`, a versão de uma cópia instalada por fora sai apagada, para separar do que o plugin instalou. Em pipe ou com `NO_COLOR`, tudo sai sem cor. Em terminal que aceita links, o nome abre o site do software.
 
 ## Lista em JSON
 
@@ -141,7 +152,7 @@ mb software list --outdated --json | mbkit json query -r '.[].name'
 
 ## Cópia instalada por fora
 
-O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote `.deb` do sistema quando você pede ou confirma, ou depois que o `update` o [registrou](#atualizar-uma-cópia-de-fora). Ao rodar `mb software install` num software que já está na máquina por fora:
+O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote `.deb` do sistema quando você pede ou confirma, ou depois que o `list` ou o `update` o [registrou](#atualizar-uma-cópia-de-fora). Ao rodar `mb software install` num software que já está na máquina por fora:
 
 | Onde está a cópia | O que acontece |
 |---|---|
@@ -161,15 +172,19 @@ O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote
 |---|---|
 | Pacote `.deb` do sistema, mais antigo que a recomendada | Atualiza com `sudo` e passa a registrar o software como do plugin. |
 | Pacote `.deb` do sistema, na mesma versão | Só registra o software como do plugin, sem baixar nada nem pedir `sudo`. `--force` também reinstala. |
-| Pacote `.deb` do sistema, mais novo | Só registra, mesmo com `--force`. O `list` passa a mostrar a versão do catálogo. |
+| Pacote `.deb` do sistema, mais novo | Só registra, mesmo com `--force`. |
 | Qualquer outra (Flatpak, snap, `brew`, `.app`, à mão) | Recusa com `1`: seria uma segunda cópia. Atualize pela ferramenta que a instalou. |
 
 - O pacote continua sendo do sistema, e cada atualização dele pede `sudo`, mesmo que o catálogo instale o software em espaço de usuário para quem não o tem.
 - Se a versão nova obrigasse o `apt-get` a remover outro pacote da máquina, a atualização falha e nada muda (`--no-remove`). Pode acontecer com o `redis-cli` em quem tem o `redis-server` do Ubuntu.
 - Depois de assumido, o software aparece no `list` como instalado pelo plugin e entra no `update` sem nome.
 - O `remove` de um pacote que já estava na máquina só esquece o registro (`psql is no longer managed by mb, package postgresql-client-16 left in place`). O pacote continua instalado. Isso vale também para quem usou o `install`.
-- O `update` sem nome também registra, sem perguntar, os pacotes `.deb` de fora que já estão em dia (`vscode  1.151.1-1797643246, now managed by mb`). Daí em diante, eles são atualizados sem a pergunta abaixo. O `remove` desfaz o registro, mas o próximo `update` sem nome o refaz.
-- O `update` sem nome procura ainda os desatualizados. Se houver, mostra quais são e pergunta uma vez, antes de atualizar qualquer software:
+- O `list` registra, sem perguntar, todos os pacotes `.deb` de fora que encontra, desatualizados ou não, e diz quais (`Now managed by mb: psql, vscode`). Ele não instala nem atualiza nada. O `update` sem nome registra os que já estão em dia.
+- Registrado, o pacote passa a ser atualizado pelo `update` sem nome, sem a pergunta abaixo.
+- O `remove` desfaz o registro, e o `list` e o `update` sem nome não o refazem. Para voltar, use `mb software update <software>`.
+- Se o `apt` atualizar um pacote registrado, o `list` mostra a versão que está na máquina, e o `update` só acerta o registro.
+- Versão que o catálogo revogou conta como desatualizada, mesmo mais nova: o `update` a troca pela recomendada.
+- O `update` sem nome procura ainda os desatualizados que não estão registrados. Se houver, mostra quais são e pergunta uma vez, antes de atualizar qualquer software:
 
   ```console
   $ mb software update

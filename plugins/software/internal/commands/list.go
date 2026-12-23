@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 
 	"software/internal/catalog"
+	"software/internal/installer"
 	"software/internal/mbkit"
+	"software/internal/store"
 )
 
 // listFilter keeps part of the list; empty is what to say when nothing is left.
@@ -86,6 +89,9 @@ func List(ctx context.Context, e Env, args []string) error {
 		wg.Go(func() { states[i] = currentState(ctx, e, st, sw) })
 	}
 	wg.Wait()
+	if err := adoptListed(ctx, e, st, listed, states); err != nil {
+		return err
+	}
 	// The filters depend on the state, so they come after it.
 	var shown []catalog.Software
 	var kept []state
@@ -123,6 +129,38 @@ func List(ctx context.Context, e Env, args []string) error {
 	return err
 }
 
+// adoptListed records the system packages from outside, so that update takes
+// care of them, and updates their states. It installs nothing. One that cannot
+// be recorded now, as during an install, stays listed as it is.
+func adoptListed(ctx context.Context, e Env, st store.State, listed []catalog.Software, states []state) error {
+	var adopted []string
+	for i, s := range states {
+		name, pkg := listed[i].Name, s.systemPackage()
+		if pkg == "" || s.version == "" || st.Released[name] {
+			continue
+		}
+		if _, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version}, s.status == statusOutsideOld); err != nil {
+			e.log("debug", err.Error())
+			continue
+		}
+		adopted = append(adopted, name)
+	}
+	if len(adopted) == 0 {
+		return nil
+	}
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return err
+	}
+	for i, sw := range listed {
+		if slices.Contains(adopted, sw.Name) {
+			states[i] = currentState(ctx, e, st, sw)
+		}
+	}
+	e.log("info", "Now managed by mb: "+strings.Join(adopted, ", "))
+	return nil
+}
+
 // pickAndShow offers the lines of the list, so the person chooses knowing the
 // version and the status, and shows the details of the chosen one.
 func pickAndShow(ctx context.Context, e Env, text string) error {
@@ -147,7 +185,7 @@ func listText(shown []catalog.Software, states []state) (string, []listRow, erro
 	for i, sw := range shown {
 		s := states[i]
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", sw.Name, orDash(sw.Kind), orDash(s.target), orDash(s.version), s.label(sw))
-		rows[i] = listRow{name: sw.Name, homepage: sw.Homepage, status: s.label(sw), color: s.color()}
+		rows[i] = listRow{name: sw.Name, homepage: sw.Homepage, status: s.label(sw), color: s.color(sw)}
 		if s.outside != "" {
 			rows[i].outside = orDash(s.version)
 		}

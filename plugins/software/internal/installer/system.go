@@ -118,9 +118,13 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 	}
 	rec, recorded := seen.Records[name]
 	noop := recorded && rec.Scope == "system" && rec.Version == p.version && !req.Force
+	have := ""
+	if recorded && !noop {
+		have = s.alreadyThere(ctx, req, rec, p.version)
+	}
 	// Checked before the lock, the work dir and the download: an account
 	// without sudo must not wait for a file it can never install.
-	if !noop && !s.canSudo(ctx) {
+	if !noop && have == "" && !s.canSudo(ctx) {
 		return res, &adminError{name}
 	}
 	if s.Runner == nil {
@@ -144,6 +148,9 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 	// --force reinstalls.
 	if had && prev.Version == p.version && !req.Force {
 		return s.keepVersion(st, prev, req, res)
+	}
+	if had && have != "" {
+		return s.catchUp(st, prev, have, res)
 	}
 
 	wd, err := fetch.NewWorkdir()
@@ -202,13 +209,7 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 			// its own: an update has nothing to do. The record takes the
 			// catalog version, or every update would download it again.
 			if had && req.Version == "" && !req.Force && !s.catalogReplaces(name, prev.Version, have) {
-				prev.Version = p.version
-				st.Records[name] = prev
-				if err := s.Layout.SaveState(st); err != nil {
-					return res, fmt.Errorf("save state: %w", err)
-				}
-				res.Reason = "the system has the newer " + oneLine(have)
-				return res, nil
+				return s.catchUp(st, prev, have, res)
 			}
 			// Otherwise the older version is what was asked for, by the person
 			// or by a catalog that went back to it.
@@ -246,6 +247,7 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 		Companion:   isCompanion(prev, had, req),
 		Preexisting: preexisting,
 	}
+	delete(st.Released, name)
 	if err := s.Layout.SaveState(st); err != nil {
 		return res, fmt.Errorf("%s %s IS installed on the system but was not recorded (save state: %w); "+
 			"run the install again to record it", name, p.version, err)
@@ -253,6 +255,61 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 	res.Changed = true
 	res.Reason = pinNote(prev, had, req)
 	return res, nil
+}
+
+// isVersion reports whether have, as dpkg prints it, is the catalog version v.
+func isVersion(have, v string) bool {
+	if _, rest, ok := strings.Cut(have, ":"); ok && !strings.Contains(v, ":") {
+		have = rest // the Debian epoch
+	}
+	return have == v || strings.HasPrefix(have, v+"-")
+}
+
+// RevokedVersion returns the revoked version of name that the installed have
+// is, or "".
+func (s *Service) RevokedVersion(name, have string) string {
+	for v, ver := range s.Catalog[name].Versions {
+		if ver.Revoked && isVersion(have, v) {
+			return v
+		}
+	}
+	return ""
+}
+
+// alreadyThere returns the installed version of the package of rec when apt
+// took it to version or past it, through a repository of its own, so that an
+// update has nothing to download. It is "" when there is something to do.
+func (s *Service) alreadyThere(ctx context.Context, req Request, rec store.Record, version string) string {
+	if s.Runner == nil || rec.Format != "deb" || req.Version != "" || req.Force {
+		return ""
+	}
+	have := s.installedPackage(ctx, rec.Package)
+	if have == "" || s.catalogReplaces(req.Name, rec.Version, have) {
+		return ""
+	}
+	if isVersion(have, version) {
+		return have
+	}
+	return s.newerInstalled(ctx, rec.Package, version)
+}
+
+// catchUp records the catalog version for a package that is there already.
+func (s *Service) catchUp(st store.State, prev store.Record, have string, res Result) (Result, error) {
+	prev.Version = res.Version
+	st.Records[prev.Name] = prev
+	if err := s.Layout.SaveState(st); err != nil {
+		return res, fmt.Errorf("save state: %w", err)
+	}
+	res.Reason = "the system has " + oneLine(have)
+	return res, nil
+}
+
+// PackageVersion is the installed version of the Debian package pkg, or "".
+func (s *Service) PackageVersion(ctx context.Context, pkg string) string {
+	if pkg == "" || !s.onLinux() {
+		return ""
+	}
+	return oneLine(s.installedPackage(ctx, pkg))
 }
 
 // newerInstalled returns the installed version of pkg when dpkg orders it
@@ -286,16 +343,7 @@ func (s *Service) installedPackage(ctx context.Context, pkg string) string {
 // means to replace even by an older one: the version this plugin recorded, or
 // a revoked one. A Debian revision ("-1") is not part of the catalog name.
 func (s *Service) catalogReplaces(name, recorded, have string) bool {
-	same := func(v string) bool { return have == v || strings.HasPrefix(have, v+"-") }
-	if same(recorded) {
-		return true
-	}
-	for v, ver := range s.Catalog[name].Versions {
-		if ver.Revoked && same(v) {
-			return true
-		}
-	}
-	return false
+	return isVersion(have, recorded) || s.RevokedVersion(name, have) != ""
 }
 
 // removeSystem undoes a scope system install. A .pkg leaves no uninstaller,

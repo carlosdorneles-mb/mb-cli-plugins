@@ -77,7 +77,7 @@ func updateAll(ctx context.Context, e Env) error {
 		errs = append(errs, err)
 	}
 	for _, name := range sortedNames(fresh) {
-		res, err := e.Svc.Adopt(name, fresh[name])
+		res, err := e.Svc.Adopt(name, fresh[name], false)
 		t.add(name, res, err)
 		errs = append(errs, err)
 	}
@@ -112,9 +112,9 @@ func outsidePackages(ctx context.Context, e Env, st store.State) (outdated []str
 		s := ownState(ctx, e, st, sw)
 		switch pkg := s.systemPackage(); {
 		case pkg == "" || s.version == "":
-		case s.status == statusOutsideOld:
+		case s.status == statusOutsideOld, e.Svc.RevokedVersion(name, s.version) != "":
 			outdated = append(outdated, name)
-		default:
+		case !st.Released[name]:
 			fresh[name] = installer.SystemPackage{Name: pkg, Version: s.version}
 		}
 	}
@@ -214,8 +214,12 @@ func takeOver(ctx context.Context, e Env, name string, report func(installer.Res
 		return from, false, fmt.Errorf("%s was installed outside mb (%s); update it with the tool that installed it", name, s.outside)
 	case s.version == "":
 		return from, false, fmt.Errorf("%s: cannot read the version of the %s", name, s.outside)
+	case e.Svc.RevokedVersion(name, s.version) != "":
+		// Recorded first, so that the update knows it may go back a version.
+		_, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version}, false)
+		return from, false, err
 	case s.status == statusOutsideNew, s.status == statusOutside && e.Getenv("MB_FLAG_FORCE") != "1":
-		res, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version})
+		res, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version}, false)
 		if err == nil {
 			report(res)
 		}
