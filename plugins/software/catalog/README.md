@@ -73,7 +73,7 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
    | App: `.deb` no Linux e `.dmg` no macOS | `dbeaver.yaml` |
    | App: `.zip` com `.app` no macOS | `vscode.yaml` |
    | `.deb` instalado para todos, com `sudo` | `claude-desktop.yaml` |
-   | `.deb` dentro de um `.zip` (campo `inner`) | `flameshot.yaml` |
+   | `.deb` dentro de um `.zip` | `claude-desktop.yaml`, com o campo `inner` |
    | Script carregado pelo shell (campo `init`) | `nvm.yaml` |
    | Ferramenta Python do PyPI | `poetry.yaml` |
 
