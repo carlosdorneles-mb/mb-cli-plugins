@@ -19,9 +19,9 @@ Todos chamam o `mb` do `PATH`; `MB=<caminho>` aponta outro binário (`make dev M
 |---|---|
 | `make` ou `make help` | Lista os alvos, agrupados. Alvo novo leva `## descrição` na linha do alvo; `##@ Grupo` abre um grupo |
 | `make new NAME=<nome> [TEMPLATE=sh\|python\|node\|go]` | `mb plugins new <nome> --dir . --marketplace`: cria `plugins/<nome>/` e acrescenta o plugin ao `marketplace.yaml` |
-| `make dev` | `make build` e `make link` |
+| `make dev` | O mesmo que `make link` |
 | `make build` | Compila os plugins com `Makefile` só para esta máquina |
-| `make link` / `make unlink` | Vincula a pasta (`mb plugins marketplace link .`) ou desfaz o vínculo |
+| `make link` / `make unlink` | Compila (`make build`) e vincula a pasta (`mb plugins marketplace link .`), refazendo o vínculo que já existir; ou desfaz o vínculo |
 | `make status` | `mb plugins list` |
 | `make validate` | `mb plugins validate --marketplace .`, o mesmo do CI no PR |
 | `make tags` | Tags que o próximo release criaria (`--print-tags`) |

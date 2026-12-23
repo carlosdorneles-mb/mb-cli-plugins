@@ -1,0 +1,201 @@
+# Catálogo de softwares
+
+Cada arquivo `<software>.yaml` desta pasta é um software que o `mb software install` oferece. O plugin só lê `*.yaml`: este README não entra no catálogo.
+
+Aqui está o passo a passo de manutenção. A tabela completa de campos fica em [Formato do catálogo](../README.md#formato-do-catálogo).
+
+| Quero | Vá para |
+|---|---|
+| Publicar uma versão nova de um software que já existe | [Atualizar a versão](#atualizar-a-versão) |
+| Incluir um software | [Adicionar um software](#adicionar-um-software) |
+| Tirar uma versão ou um software | [Revogar ou remover](#revogar-ou-remover) |
+| Saber o que cada campo do YAML faz | [Formato do catálogo](../README.md#formato-do-catálogo), no README do plugin |
+| Limitar um software a um sistema | [Só para Linux ou só para macOS](#só-para-linux-ou-só-para-macos) |
+| Limitar uma versão a certos Ubuntu ou macOS | [Só para algumas versões do Ubuntu ou do macOS](#só-para-algumas-versões-do-ubuntu-ou-do-macos) |
+| Achar o hash oficial | [Onde conferir o hash](#onde-conferir-o-hash) |
+
+Os comandos `make` abaixo rodam na raiz do repositório, salvo indicação.
+
+## Atualizar a versão
+
+Exemplo com o `jq`, de `1.8.2` para uma versão `X.Y.Z`:
+
+1. Gere o hash do download de **cada** plataforma:
+
+   ```sh
+   make catalog-hash URL=https://github.com/jqlang/jq/releases/download/jq-X.Y.Z/jq-linux-amd64
+   ```
+
+2. Compare com o hash que o fabricante publica (veja [Onde conferir o hash](#onde-conferir-o-hash)). Se não bater, pare e investigue.
+3. No `jq.yaml`, copie o bloco da versão atual dentro de `versions`, troque a versão, as `url` e os `sha256`, e aponte `recommended` para a nova:
+
+   ```yaml
+   recommended: X.Y.Z
+   versions:
+     X.Y.Z:
+       # bloco novo
+     1.8.2:
+       # bloco antigo, continua instalável com --version
+   ```
+
+4. Procure a versão antiga no resto do bloco novo. Em alguns softwares ela aparece fora da `url`:
+
+   | Software | O que também muda |
+   |---|---|
+   | `nvm` | `init` (`nvm-<versão>/nvm.sh`) |
+   | `pyenv` | `bin` (`pyenv-<versão>/bin/pyenv`) |
+   | `vscode` | o commit na `url` e, no `.deb`, o número depois da versão |
+   | `docker-desktop` | o número do build na `url`, em todas as plataformas |
+   | `poetry` | só a versão: `source: uv` não tem `url` nem `sha256` |
+
+5. Siga [Validar e publicar](#validar-e-publicar).
+
+Manter a versão antiga é opcional: ela serve para quem precisa de `install --version` ou está num sistema que a nova não atende. Se ela tem falha de segurança, não apague: [revogue](#revogar-ou-remover).
+
+Quem já instalou recebe a versão nova com `mb software update`, depois de atualizar o plugin. Quem fixou uma versão continua nela (veja [Versão fixada](../README.md#versão-fixada-pin)).
+
+## Adicionar um software
+
+1. Confirme que o software foi homologado e escolha um download oficial, por `https` e com a versão no endereço. Link do tipo `latest` não serve: o arquivo muda e o `sha256` deixa de bater.
+2. Copie o arquivo mais parecido:
+
+   | O download é | Copie |
+   |---|---|
+   | Um executável solto | `jq.yaml` |
+   | `.tar.gz` com executáveis | `uv.yaml` |
+   | App: `.deb` no Linux e `.dmg` no macOS | `dbeaver.yaml` |
+   | App: `.zip` com `.app` no macOS | `vscode.yaml` |
+   | `.deb` instalado para todos, com `sudo` | `claude-desktop.yaml` |
+   | Script carregado pelo shell | `nvm.yaml` |
+   | Ferramenta Python do PyPI | `poetry.yaml` |
+
+3. Salve como `<software>.yaml`. O nome do arquivo e o campo `name` são iguais: letras minúsculas, números e hífen, começando por letra.
+4. Escreva a `description` em inglês, curta, e o `homepage` com o site oficial: os dois aparecem no `mb software info`.
+5. Ajuste os demais campos conforme o [Formato do catálogo](../README.md#formato-do-catálogo) e preencha `bin` com o caminho do executável **dentro** do pacote. Para descobrir, liste o conteúdo:
+
+   ```sh
+   tar -tzf pacote.tar.gz
+   dpkg-deb -c pacote.deb
+   unzip -l pacote.zip
+   ```
+
+   No `.deb`, aponte para o arquivo real: link absoluto (`-> /usr/...` na listagem) é recusado. Em `.dmg` e em `.zip` com `.app`, use `app` com o nome do aplicativo, sem `.app`, no lugar de `bin`.
+6. Gere e confira o `sha256` de cada plataforma, como em [Atualizar a versão](#atualizar-a-versão).
+7. Acrescente o nome à lista do início do [README do plugin](../README.md) e, se houver alguma restrição, a [Limites conhecidos](../README.md#limites-conhecidos).
+8. Siga [Validar e publicar](#validar-e-publicar).
+
+Declare só as plataformas que têm download: `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`. Para um software só de Linux ou só de macOS, veja a seção abaixo.
+
+### Só para Linux ou só para macOS
+
+Não há um campo para isso: vale o que está em `artifacts`. Para um software só de macOS, declare apenas as chaves `darwin/*`; só de Linux, apenas as `linux/*` (como no `claude-desktop.yaml`).
+
+No outro sistema, o software não aparece no `mb software list`, a menos que já esteja instalado. O `mb software list --all` mostra todos, com o status `unavailable`.
+
+Se só uma versão antiga tem download para o sistema, é ela que a pessoa recebe. Com `source: apt`, `brew` ou `uv`, que não têm `artifacts`, o software aparece em todos os sistemas, a menos que o campo `os` limite.
+
+### Só para algumas versões do Ubuntu ou do macOS
+
+Use o campo `os` na versão do software:
+
+```yaml
+recommended: 2.0.0
+versions:
+  2.0.0:
+    source: github
+    os:
+      ubuntu: ">=24.04"
+```
+
+Mantenha no arquivo uma versão antiga sem esse limite se quiser atender quem está num sistema anterior: essa pessoa recebe a mais nova compatível. Sem ela, o software não aparece para quem está fora do limite.
+
+Os formatos aceitos e as regras completas estão em [Versão do sistema](../README.md#versão-do-sistema).
+
+## Onde conferir o hash
+
+O `make catalog-hash` diz o hash do que **você** baixou. A conferência só vale contra um valor publicado pelo fabricante.
+
+| Software | Onde está o hash oficial |
+|---|---|
+| `bruno`, `dbeaver`, `goenv`, `jq`, `mockoon`, `uv` | `digest` do arquivo no release do GitHub (comando abaixo) |
+| `claude-code` | `<versão>/manifest.json`, na mesma pasta base da `url` |
+| `claude-desktop` | [`Packages` do repositório apt](https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages); para arm64, troque `binary-amd64` por `binary-arm64` |
+| `docker-desktop` | `checksums.txt`, na mesma pasta de cada `url` |
+| `vscode` | `https://update.code.visualstudio.com/api/versions/<versão>/<plataforma>/stable`, campo `sha256hash`; a resposta também traz a `url` a usar. Plataformas: `linux-deb-x64`, `linux-deb-arm64`, `darwin`, `darwin-arm64` |
+
+```sh
+gh release view jq-1.8.2 --repo jqlang/jq --json assets \
+  --jq '.assets[] | "\(.digest)  \(.name)"'
+```
+
+O `nvm` e o `pyenv` usam o arquivo de código-fonte que o GitHub gera a partir da tag (`archive/refs/tags/...`), que não aparece entre os arquivos do release e não tem `digest`. Para eles, e para qualquer software sem hash oficial, registre isso na descrição do PR.
+
+## Revogar ou remover
+
+**Recomendar outra versão numa plataforma só** (a nova tem problema no macOS, por exemplo): marque `recommended: true` no artefato dessa plataforma, na versão que ela deve usar. As outras plataformas seguem o `recommended` do software. Essa marca não avança sozinha: ao publicar uma versão nova, mova-a ou apague-a, senão a plataforma fica na antiga.
+
+```yaml
+recommended: 2.0.0
+versions:
+  2.0.0:
+    # ...
+  1.9.0:
+    source: url
+    artifacts:
+      darwin/arm64:
+        # ...
+        recommended: true        # macOS arm64 fica na 1.9.0
+```
+
+**Revogar uma versão** (falha de segurança, release com problema): marque `revoked: true` e aponte `recommended` para outra (apague também o `recommended: true` dos artefatos dela). Ela deixa de instalar, e o próximo `mb software update` troca a versão de quem a tem, mesmo fixada.
+
+```yaml
+versions:
+  1.8.1:
+    source: github
+    revoked: true
+```
+
+O resto do bloco continua no arquivo. Apagar a versão em vez de revogar deixa nela quem a fixou.
+
+**Remover um software**: apague o `<software>.yaml` e tire o nome do README do plugin. Isso não desinstala nada: quem já tem continua com ele, sem atualizações, e pode usar `mb software remove <software>`.
+
+## Validar e publicar
+
+1. Suba o `version` do [`manifest.yaml`](../manifest.yaml) se o plugin já tem tag publicada com a versão atual. Mudança só no catálogo também conta.
+2. Valide o catálogo e o repositório:
+
+   ```sh
+   make -C plugins/software catalog-check
+   make validate
+   ```
+
+3. Teste a instalação de verdade, numa pasta pessoal temporária, para não mexer na sua:
+
+   ```sh
+   make build
+   (
+     export HOME="$(mktemp -d)"
+     unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+     mb plugins marketplace link .
+     mb software install jq
+     mb software installed
+     mb software remove jq --yes
+   )
+   ```
+
+   Software ou artefato com `scope: system` instala na máquina toda, mesmo com `HOME` temporário: teste numa máquina virtual.
+4. Abra o PR. Depois do merge na `main`, o CI cria a tag e a versão nova fica disponível. Nunca crie a tag à mão.
+
+O teste só cobre a sua plataforma. Diga no PR em quais você instalou.
+
+## Erros comuns no `catalog-check`
+
+| Mensagem | O que fazer |
+|---|---|
+| `name "x" must equal the file name "y"` | Iguale o campo `name` ao nome do arquivo |
+| `field x not found in type ...` | Campo com nome errado ou no nível errado |
+| `recommended version "x" does not exist` | Inclua a versão em `versions` ou corrija `recommended` |
+| `recommended version "x" is revoked` | Aponte `recommended` para uma versão não revogada |
+| `sha256 is required` | Falta o hash da plataforma indicada; `verify` não o substitui |
+| `format binary needs exactly one bin` | Em `format: binary`, liste um só nome em `bin` |

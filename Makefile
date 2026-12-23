@@ -3,7 +3,7 @@ MB ?= mb
 MARKETPLACE := $(shell awk '$$1 == "name:" {print $$2; exit}' marketplace.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help new dev link unlink build status validate tags release
+.PHONY: help new dev link unlink build status validate tags release catalog-hash
 
 # help lists every target that has a "## description" on its line, in file order, under the "##@ Group"
 # headings. Color only on a terminal and without NO_COLOR (https://no-color.org).
@@ -22,9 +22,14 @@ new: ## Create a plugin with mb plugins new: make new NAME=<name> [TEMPLATE=sh|p
 
 ##@ Develop
 
-dev: build link ## Build the compiled plugins for this machine and link the folder
+dev: link ## Same as make link
 
-link: ## Link this folder: mb runs the plugins from it, without install
+# Build first: if it fails, the current link stays. mb refuses to link a name twice, so an existing
+# link is removed before.
+link: build ## Build the compiled plugins for this machine and link this folder, again if already linked
+	@if $(MB) plugins marketplace list | awk -v n="$(MARKETPLACE)" '$$1 == n && $$2 == "linked" { f = 1 } END { exit !f }'; then \
+	  $(MB) plugins marketplace unlink "$(MARKETPLACE)" || exit 1; \
+	fi
 	$(MB) plugins marketplace link .
 
 unlink: ## Remove the link (installed plugins stay)
@@ -55,3 +60,8 @@ release: ## Build the binaries of every compiled plugin (plugins with a Makefile
 	@for mk in plugins/*/Makefile; do \
 	  $(MAKE) --no-print-directory -C "$$(dirname "$$mk")" release || exit 1; \
 	done
+
+##@ Software plugin
+
+catalog-hash: ## Print the sha256 of a download for the software catalog: make catalog-hash URL=<https-url>
+	@$(MAKE) --no-print-directory -C plugins/software catalog-hash URL="$(URL)"

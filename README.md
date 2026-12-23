@@ -47,9 +47,9 @@ O `mb` relê os manifests a cada execução: uma flag ou um comando novo aparece
 
 | Alvo | O que faz |
 |---|---|
-| `make dev` | `make build` e `make link` |
+| `make dev` | O mesmo que `make link` |
 | `make build` | Compila os plugins com `Makefile` só para esta máquina (o `make release` compila as quatro plataformas) |
-| `make link` | `mb plugins marketplace link .` |
+| `make link` | `make build` e `mb plugins marketplace link .`; se a pasta já está vinculada, desfaz o vínculo e vincula de novo |
 | `make status` | `mb plugins list`: cada plugin aparece como `linked` ou com a versão instalada |
 | `make unlink` | Desfaz o vínculo, com o nome do `marketplace.yaml`; os plugins instalados continuam |
 
