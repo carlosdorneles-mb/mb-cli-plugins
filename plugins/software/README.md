@@ -4,7 +4,7 @@ Instala e atualiza os softwares aprovados pela empresa, no Ubuntu e no macOS. É
 
 Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `https` fixado no catálogo, confere o `sha256` e instala na pasta da própria pessoa, sem `sudo`. Só um software, ou um artefato dele, declarado com `scope: system` pede administrador.
 
-> O catálogo inicial (`1password`, `bruno`, `claude-code`, `claude-desktop`, `containerd`, `dbeaver`, `docker-cli`, `docker-desktop`, `docker-engine`, `flameshot`, `github-cli`, `goenv`, `google-chrome`, `jetbrains-toolbox`, `jq`, `mockoon`, `mysql`, `nvm`, `podman`, `podman-desktop`, `poetry`, `postman`, `psql`, `pyenv`, `redis-cli`, `uv`, `vscode`) é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
+> O catálogo inicial (`1password`, `bruno`, `claude-code`, `claude-desktop`, `containerd`, `dbeaver`, `docker-cli`, `docker-desktop`, `docker-engine`, `flameshot`, `github-cli`, `goenv`, `google-chrome`, `jetbrains-toolbox`, `jq`, `mockoon`, `mysql`, `nvm`, `podman`, `podman-desktop`, `poetry`, `postman`, `psql`, `pyenv`, `redis-cli`, `snyk`, `uv`, `vscode`) é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
 
 ## Uso
 

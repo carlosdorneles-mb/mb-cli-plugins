@@ -1,0 +1,32 @@
+name: snyk
+description: Snyk command-line client, which finds vulnerabilities in code and dependencies
+homepage: https://docs.snyk.io/developer-tools/snyk-cli
+kind: cli
+recommended: 1.1310.0
+versions:
+  1.1310.0:
+    source: github
+    verify:
+      type: command
+      bin: snyk
+    artifacts:
+      linux/amd64:
+        url: https://github.com/snyk/cli/releases/download/v1.1310.0/snyk-linux
+        sha256: a7ce3733bf7f46264ba1981dc7985fb50d6cda5dfd37d35ed774f7924af4854d
+        format: binary
+        bin: [snyk]
+      linux/arm64:
+        url: https://github.com/snyk/cli/releases/download/v1.1310.0/snyk-linux-arm64
+        sha256: fd7f15ac4bd466e76378d0fdea4e10f05e70446c7f7781cec4abd2602108b09f
+        format: binary
+        bin: [snyk]
+      darwin/amd64:
+        url: https://github.com/snyk/cli/releases/download/v1.1310.0/snyk-macos
+        sha256: f27ec0bd030bcf591989d3d1059a11917d5df819c6c933f28893b8b336bd51aa
+        format: binary
+        bin: [snyk]
+      darwin/arm64:
+        url: https://github.com/snyk/cli/releases/download/v1.1310.0/snyk-macos-arm64
+        sha256: 5dc52d8ed7eba842f63f880e1942c857e0b7aa55ca0a4816c0b8fe84b7804920
+        format: binary
+        bin: [snyk]
