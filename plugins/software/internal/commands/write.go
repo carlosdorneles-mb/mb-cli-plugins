@@ -426,7 +426,7 @@ func Remove(ctx context.Context, e Env, args []string) error {
 func confirmOriginals(ctx context.Context, e Env, st store.State, names []string) error {
 	var files []string
 	for _, n := range names {
-		files = append(files, e.Svc.OriginalFiles(st.Records[n])...)
+		files = append(files, e.Svc.NotOurs(st.Records[n])...)
 	}
 	if len(files) == 0 || e.Getenv("MB_YES") == "1" {
 		return nil

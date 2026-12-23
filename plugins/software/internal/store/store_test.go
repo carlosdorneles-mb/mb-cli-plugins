@@ -56,7 +56,7 @@ func TestNewLayout_RequiresHomeAndData(t *testing.T) {
 			if tt.ok {
 				want := Layout{
 					Opt: "/h/.local/opt", Bin: "/h/.local/bin", Apps: "/h/Applications",
-					Desktop: "/h/.local/share/applications", Data: "/d",
+					Desktop: "/h/.local/share/applications", Share: "/h/.local/share", Data: "/d",
 				}
 				if l != want {
 					t.Fatalf("layout = %+v, want %+v", l, want)

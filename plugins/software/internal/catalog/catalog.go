@@ -96,6 +96,11 @@ type Software struct {
 	VersionCommand []string `yaml:"version_command"`
 	// Flatpak is the application ID, only to notice a copy installed by it.
 	Flatpak string `yaml:"flatpak"`
+	// VersionsDir is where the official installer of the software keeps each
+	// version, as one executable file named after it, with the command in Bin
+	// linking to one of them. mb then uses that same folder, so the copy of
+	// either is the copy of both.
+	VersionsDir string `yaml:"versions_dir"`
 	// Hidden keeps it out of the lists until it is installed; every command
 	// still takes its name.
 	Hidden bool `yaml:"hidden"`
@@ -120,7 +125,11 @@ var (
 	// shell would expand or split may pass.
 	envValueRe = regexp.MustCompile(`^(~/)?[A-Za-z0-9._/-]+$`)
 	flatpakRe  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_-]*){2,}$`)
-	versionRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+~-]*$`)
+	// versionsDirRe keeps the folder at least two levels under ShareDir: mb
+	// deletes files in it.
+	versionsDirRe = regexp.MustCompile(`^~/\.local/share(/[A-Za-z0-9][A-Za-z0-9._-]*){2,}$`)
+	versionFileRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+([+~-][A-Za-z0-9.]+)?$`)
+	versionRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+~-]*$`)
 )
 
 // ValidPyPIName reports whether s is a PyPI project name.
@@ -132,6 +141,13 @@ func ValidName(s string) bool { return nameRe.MatchString(s) }
 
 // ValidVersion reports whether s is a safe version name (also a folder name).
 func ValidVersion(s string) bool { return versionRe.MatchString(s) && !strings.Contains(s, "..") }
+
+// ShareDir opens every versions_dir.
+const ShareDir = "~/.local/share/"
+
+// VersionFile reports whether a file of this name in a versions_dir is a
+// version. It is stricter than ValidVersion, since the folder is not only mb's.
+func VersionFile(name string) bool { return versionFileRe.MatchString(name) && ValidVersion(name) }
 
 // Load reads every *.yaml in the root of fsys. The file name without the
 // extension must equal the software name, so lookups by name are unambiguous.
@@ -209,6 +225,24 @@ func Validate(s Software) []error {
 	}
 	if c := s.VersionCommand; len(c) == 1 || len(c) > 1 && (c[0] != path.Base(c[0]) || !validRelPath(c[0])) {
 		add("version_command must be a plain command name and its arguments, got %q", c)
+	}
+	if s.VersionsDir != "" {
+		if !versionsDirRe.MatchString(s.VersionsDir) {
+			add("versions_dir %q must be a folder two or more levels under %s", s.VersionsDir, ShareDir)
+		}
+		for _, n := range sortedKeys(s.Versions) {
+			if !VersionFile(n) {
+				add("version %s: versions_dir needs a version made of numbers, like 1.2.3", n)
+			}
+			if len(s.Versions[n].Artifacts) == 0 {
+				add("version %s: versions_dir needs artifacts of format binary", n)
+			}
+			for _, p := range sortedKeys(s.Versions[n].Artifacts) {
+				if a := s.Versions[n].Artifacts[p]; a.Format != "binary" || s.artifactScope(a) != "user" {
+					add("version %s: artifact %s: versions_dir needs format binary and scope user", n, p)
+				}
+			}
+		}
 	}
 	scope := s.Scope
 	if scope == "" {

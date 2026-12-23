@@ -2,6 +2,7 @@ name: claude-code
 description: Claude Code, the agentic coding tool for the terminal
 homepage: https://code.claude.com/docs/en/overview
 kind: cli
+versions_dir: ~/.local/share/claude/versions
 recommended: 2.1.357
 versions:
   2.1.357:

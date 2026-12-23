@@ -120,6 +120,7 @@ func (s *Service) removeUser(name string, rec store.Record, st store.State) erro
 		case err != nil:
 			return err
 		case slices.Contains(originals, l):
+		case linksInto(l, rec.VersionsDir):
 		case owner != name:
 			s.log("warn", "Left in place: not a link this plugin made for "+name, "path", l)
 			continue
@@ -144,10 +145,20 @@ func (s *Service) removeUser(name string, rec store.Record, st store.State) erro
 			return err
 		}
 	}
+	if rec.VersionsDir != "" {
+		if err := removeShared(rec.VersionsDir); err != nil {
+			return err
+		}
+	}
 	if isLoose(rec) {
 		return nil // nothing was installed, so a folder there is not ours
 	}
 	return s.Layout.RemoveAll(name)
+}
+
+func linksInto(link, dir string) bool {
+	_, ok := store.LinkInto(link, dir)
+	return ok
 }
 
 func removeGone(p string) error {
@@ -177,6 +188,11 @@ func (s *Service) checkRecordPaths(name string, rec store.Record, st store.State
 		base := filepath.Base(d)
 		if !directChild(s.Layout.Desktop, d) || !strings.HasSuffix(base, ".desktop") || s.desktopOwner(base, st) != name {
 			return refuse("desktop entry", d)
+		}
+	}
+	if rec.VersionsDir != "" {
+		if err := s.checkVersionsDir(name, rec.VersionsDir); err != nil {
+			return err
 		}
 	}
 	if rec.Init != "" && rec.Init != s.shellFile(name) {

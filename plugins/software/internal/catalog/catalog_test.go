@@ -811,3 +811,25 @@ func TestValidate_UpdateOnlyNeedsASystemDeb(t *testing.T) {
 		t.Errorf("companion: err = %v", err)
 	}
 }
+
+func TestValidate_VersionsDir(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, dir, format, version, wantErr string }{
+		{"valid", "~/.local/share/tool/versions", "binary", "1.2.3", ""},
+		{"too high", "~/.local/share/tool", "binary", "1.2.3", "two or more levels"},
+		{"outside", "~/.config/tool/versions", "binary", "1.2.3", "two or more levels"},
+		{"dots", "~/.local/share/tool/../x", "binary", "1.2.3", "two or more levels"},
+		{"archive", "~/.local/share/tool/versions", "tar.gz", "1.2.3", "format binary"},
+		{"word as version", "~/.local/share/tool/versions", "binary", "latest", "made of numbers"},
+	} {
+		s := Software{Name: "tool", Kind: "cli", Recommended: tc.version, VersionsDir: tc.dir, Versions: map[string]Version{
+			tc.version: {Source: "url", Artifacts: map[Platform]Artifact{
+				"linux/amd64": {URL: "https://example.com/x", SHA256: testSHA, Format: tc.format, Bin: []string{"tool"}},
+			}},
+		}}
+		errs := Validate(s)
+		if tc.wantErr == "" && len(errs) > 0 || tc.wantErr != "" && !hasErr(errs, tc.wantErr) {
+			t.Errorf("%s: errs = %v, want %q", tc.name, errs, tc.wantErr)
+		}
+	}
+}

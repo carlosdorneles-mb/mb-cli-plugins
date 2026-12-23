@@ -23,8 +23,9 @@ func isLoose(rec store.Record) bool {
 
 // LooseFiles returns the commands of name that are plain files in Bin, or none
 // when one of them is a link: a link belongs to another installer, which keeps
-// its own folder and its own record of it. The same goes for a uv, apt or brew
-// source, whose commands are only launchers.
+// its own folder and its own record of it. Only a link into the versions_dir of
+// the catalog counts, since that is this plugin's folder too. A uv, apt or brew
+// source has none either, because its commands are only launchers.
 func (s *Service) LooseFiles(name string) []string {
 	sw := s.Catalog[name]
 	target, ok := sw.RecommendedFor(s.CurrentHost())
@@ -32,6 +33,9 @@ func (s *Service) LooseFiles(name string) []string {
 	if !ok || sw.Shell() || ver.Source != "github" && ver.Source != "url" ||
 		sw.ScopeFor(target, s.CurrentPlatform()) == "system" {
 		return nil
+	}
+	if link, _ := s.sharedVersion(name); link != "" {
+		return []string{link}
 	}
 	art, _ := ver.ArtifactFor(s.CurrentPlatform())
 	var files []string
@@ -75,6 +79,11 @@ func (s *Service) AdoptFiles(name, have string) (Result, error) {
 	st.Records[name] = store.Record{
 		Name: name, Version: version, Scope: "user", Source: s.Catalog[name].Versions[target].Source,
 		Links: files, Preexisting: true,
+	}
+	if link, _ := s.sharedVersion(name); link != "" {
+		rec := st.Records[name]
+		rec.VersionsDir = s.versionsDir(name)
+		st.Records[name] = rec
 	}
 	if err := s.Layout.SaveState(st); err != nil {
 		return res, fmt.Errorf("save state: %w", err)

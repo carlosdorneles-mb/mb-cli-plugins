@@ -94,6 +94,9 @@ type plan struct {
 	init string
 	// system marks scope system: a deb or pkg installed with sudo.
 	system bool
+	// versionsDir is the folder shared with the software's own installer, ""
+	// when the versions go under Opt.
+	versionsDir string
 }
 
 var sha256Re = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -187,6 +190,9 @@ func (s *Service) checkUser(ctx context.Context, req Request, p plan, st store.S
 			return u, nil
 		}
 	}
+	if p.versionsDir != "" {
+		return u, s.checkShared(ctx, req, p, &u)
+	}
 	if u.owned && u.prev.Version == p.version && !req.Force && s.intact(u.dir, p, u.prev) {
 		u.current = true
 		return u, nil
@@ -205,6 +211,38 @@ func (s *Service) checkUser(ctx context.Context, req Request, p plan, st store.S
 		return u, err
 	}
 	return u, s.checkApp(p, u.prev, u.owned)
+}
+
+// checkShared is the rest of checkUser for a software in a shared folder. Its
+// own updater may have moved it, whoever installed it.
+func (s *Service) checkShared(ctx context.Context, req Request, p plan, u *userInstall) error {
+	if u.had && !req.Force {
+		live, have := s.Live(ctx, u.prev)
+		switch {
+		case have == p.version:
+			u.prev.Version, u.prev.VersionsDir, u.current = have, p.versionsDir, true
+			return nil
+		case have != "" && live.Version == p.version && !req.Pin:
+			u.reason, u.current = "the system has "+have, true
+			return nil
+		}
+	}
+	u.dir = filepath.Join(p.versionsDir, p.version)
+	u.optName = filepath.Join(filepath.Dir(p.versionsDir), workName)
+	for _, d := range []string{p.versionsDir, u.optName} {
+		if err := plainDirOrAbsent(d); err != nil {
+			return err
+		}
+	}
+	if fi, err := os.Lstat(u.dir); err == nil && !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a plain file; move it away first", u.dir)
+	}
+	for _, b := range p.bins {
+		if _, ok := store.LinkInto(filepath.Join(s.Layout.Bin, b.Name), p.versionsDir); ok {
+			return nil
+		}
+	}
+	return s.checkLinks(req.Name, p.bins, u.owned, s.OriginalFiles(u.prev))
 }
 
 // Install installs req.Name at the requested version and links its
@@ -237,7 +275,7 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 	switch {
 	case err != nil:
 		return res, err
-	case u.current && u.owned:
+	case u.current && u.reason == "":
 		return s.keepVersion(st, u.prev, req, res)
 	case u.current:
 		res.Reason = u.reason
@@ -245,11 +283,21 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 	}
 	prev, had, owned, dir, optName := u.prev, u.had, u.owned, u.dir, u.optName
 
+	if p.versionsDir != "" {
+		defer tidyShared(p.versionsDir)
+	}
 	staging, err := s.stage(ctx, name, p, optName)
 	// After the rename below the path is gone, so this only cleans up failures.
 	defer os.RemoveAll(staging)
 	if err != nil {
 		return res, err
+	}
+	if p.versionsDir != "" {
+		// The version is the file itself, not a folder with it.
+		staging = filepath.Join(staging, p.bins[0].Name)
+		if err := os.MkdirAll(p.versionsDir, 0o755); err != nil {
+			return res, err
+		}
 	}
 	// Last point where giving up leaves nothing changed.
 	if err := ctx.Err(); err != nil {
@@ -292,11 +340,14 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 	if owned && prev.Version != p.version {
 		previous = prev.Version
 	}
+	if owned && prev.VersionsDir != p.versionsDir {
+		previous = "" // it is not in the folder of this version
+	}
 	st.Records[name] = store.Record{
 		Name: name, Version: p.version, Previous: previous, Scope: "user",
 		Source: p.ver.Source, Pinned: req.Pin, Links: links,
 		Desktop: desktop, App: app.path(), Init: ini.path,
-		Companion: isCompanion(prev, had, req),
+		Companion: isCompanion(prev, had, req), VersionsDir: p.versionsDir,
 	}
 	// Saved while everything can still be taken back: files on disk without a
 	// record could be neither installed over nor removed.
@@ -317,7 +368,7 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 	}
 	s.removeStaleLinks(name, prev.Links, links)
 	s.removeStaleDesktops(name, prev.Desktop, desktop)
-	if err := s.Layout.Prune(name, p.version, previous); err != nil {
+	if err := s.dropOld(name, p, prev, previous, owned); err != nil {
 		// The install itself succeeded; old folders only cost disk space.
 		s.log("warn", "Could not remove old versions", "software", name, "error", err.Error())
 	}
@@ -327,6 +378,22 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 		s.log("info", "To load "+name+" in new shells, add this line to ~/.zshrc or ~/.bashrc once: "+s.InitLine())
 	}
 	return res, nil
+}
+
+// dropOld deletes the versions before previous. In a shared folder that is only
+// the one this plugin recorded: the others belong to the software's updater.
+func (s *Service) dropOld(name string, p plan, prev store.Record, previous string, owned bool) error {
+	switch {
+	case p.versionsDir == "":
+		return s.Layout.Prune(name, p.version, previous)
+	case !owned:
+		return nil
+	case prev.VersionsDir == "":
+		return s.Layout.RemoveAll(name) // from before it had a versions_dir
+	case !catalog.VersionFile(prev.Previous) || prev.Previous == previous || prev.Previous == p.version:
+		return nil
+	}
+	return removeGone(filepath.Join(p.versionsDir, prev.Previous))
 }
 
 func (s *Service) plan(req Request) (plan, error) {
@@ -383,6 +450,9 @@ func (s *Service) plan(req Request) (plan, error) {
 		return plan{}, fmt.Errorf("%s: format %s is not supported yet", req.Name, art.Format)
 	}
 	pl, err := finishPlan(req.Name, version, ver, art)
+	if pl.versionsDir = s.versionsDir(req.Name); err == nil && pl.versionsDir != "" && (art.Format != "binary" || !catalog.VersionFile(version)) {
+		return plan{}, fmt.Errorf("%s %s cannot go into %s", req.Name, version, pl.versionsDir)
+	}
 	if err != nil || !sw.Shell() {
 		return pl, err
 	}
@@ -822,7 +892,11 @@ func (s *Service) swapIn(name string, p plan, optName, staging, dir string, orig
 		v.undo()
 		return nil, err
 	}
-	if err := s.Layout.Activate(name, p.version, p.bins, originals...); err != nil {
+	activate := func() error { return s.Layout.Activate(name, p.version, p.bins, originals...) }
+	if p.versionsDir != "" {
+		activate = func() error { return s.Layout.ActivateFile(p.bins[0].Name, dir, originals...) }
+	}
+	if err := activate(); err != nil {
 		v.undo()
 		return nil, fmt.Errorf("%s %s: %w", name, p.version, err)
 	}
@@ -838,7 +912,7 @@ func (v *versionSwap) undo() {
 			continue
 		}
 		now, err := os.Readlink(l.path)
-		if err != nil || now == l.target || !strings.HasPrefix(now, v.dir+string(filepath.Separator)) {
+		if err != nil || now == l.target || now != v.dir && !strings.HasPrefix(now, v.dir+string(filepath.Separator)) {
 			continue // not a link this swap changed
 		}
 		_ = os.Remove(l.path)

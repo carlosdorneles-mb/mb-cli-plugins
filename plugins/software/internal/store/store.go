@@ -32,7 +32,7 @@ func (e *ForeignFileError) Error() string {
 }
 
 // Layout holds the directories the plugin touches.
-type Layout struct{ Opt, Bin, Apps, Desktop, Data string }
+type Layout struct{ Opt, Bin, Apps, Desktop, Share, Data string }
 
 // Record is what the state file remembers about one installed software.
 type Record struct {
@@ -60,6 +60,9 @@ type Record struct {
 	// Companion marks one that was installed along with another software, not
 	// asked for by name, so removing that other may offer to remove it too.
 	Companion bool `json:"companion,omitempty"`
+	// VersionsDir is the folder, shared with the software's own installer, that
+	// holds the versions as files. It is empty for one under Opt.
+	VersionsDir string `json:"versions_dir,omitempty"`
 }
 
 // State is the content of the state file. The keys are lowercase; files
@@ -90,6 +93,7 @@ func NewLayout(getenv func(string) string) (Layout, error) {
 		Bin:     filepath.Join(home, ".local", "bin"),
 		Apps:    filepath.Join(home, "Applications"),
 		Desktop: filepath.Join(home, ".local", "share", "applications"),
+		Share:   filepath.Join(home, ".local", "share"),
 		Data:    data,
 	}, nil
 }
@@ -247,6 +251,49 @@ func (l Layout) Activate(name, version string, bins []BinLink, replace ...string
 			return &ForeignFileError{Path: dest}
 		}
 	}
+	targets := make([]string, len(bins))
+	for i, b := range bins {
+		targets[i] = filepath.Join(dir, filepath.FromSlash(path.Clean(b.Rel)))
+	}
+	return l.link(bins, targets)
+}
+
+// ActivateFile points Bin/<name> at file. The destination must be free, ours,
+// in replace, or a link to another file in the folder of file.
+func (l Layout) ActivateFile(name, file string, replace ...string) error {
+	bins := []BinLink{{Name: name, Rel: name}}
+	if err := validBinLink(bins[0]); err != nil {
+		return err
+	}
+	dest := filepath.Join(l.Bin, name)
+	if _, err := os.Lstat(dest); err == nil {
+		_, sibling := LinkInto(dest, filepath.Dir(file))
+		if ok, _ := l.ours(dest); !ok && !sibling && !slices.Contains(replace, dest) {
+			return &ForeignFileError{Path: dest}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return l.link(bins, []string{file})
+}
+
+// LinkInto returns the name of the entry right inside dir that the symlink at
+// dest points to. It is lexical, as ours is.
+func LinkInto(dest, dir string) (name string, ok bool) {
+	target, err := os.Readlink(dest)
+	if err != nil || dir == "" {
+		return "", false
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(dest), target)
+	}
+	target = filepath.Clean(target)
+	return filepath.Base(target), filepath.Dir(target) == filepath.Clean(dir)
+}
+
+// link makes, or replaces, Bin/<name> of each of bins as a symlink to the
+// target at the same index.
+func (l Layout) link(bins []BinLink, targets []string) error {
 	if err := os.MkdirAll(l.Bin, 0o755); err != nil {
 		return err
 	}
@@ -258,10 +305,9 @@ func (l Layout) Activate(name, version string, bins []BinLink, replace ...string
 			_ = os.Remove(s.tmp)
 		}
 	}
-	for _, b := range bins {
+	for i, b := range bins {
 		dest := filepath.Join(l.Bin, b.Name)
-		target := filepath.Join(dir, filepath.FromSlash(path.Clean(b.Rel)))
-		tmp, err := tempSymlink(l.Bin, b.Name, target)
+		tmp, err := tempSymlink(l.Bin, b.Name, targets[i])
 		if err != nil {
 			cleanup()
 			return err

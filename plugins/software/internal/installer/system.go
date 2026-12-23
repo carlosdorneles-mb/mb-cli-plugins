@@ -302,7 +302,14 @@ func trimZeros(v string) string {
 // version it is at: the record alone would pass for up to date, and a revoked
 // version must not go unnoticed, pinned or not.
 func (s *Service) Live(ctx context.Context, rec store.Record) (live store.Record, have string) {
+	_, shared := s.sharedVersion(rec.Name)
 	switch {
+	case shared != "" && rec.Scope == "user":
+		// The version it was recorded at stands, even when the catalog is
+		// behind it by now.
+		if have = shared; have != rec.Version {
+			rec.Version = s.recordedAs(rec.Name, have)
+		}
 	case s.Runner == nil:
 	case isLoose(rec):
 		if have = s.looseVersion(ctx, rec); have != "" {

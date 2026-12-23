@@ -214,11 +214,23 @@ Vários instaladores deixam o executável direto em `~/.local/bin`, o mesmo luga
 
 Só vale quando todas estas condições são verdadeiras:
 
-- Os comandos do software em `~/.local/bin` são arquivos comuns. Um link pertence a outro instalador, como o do `claude-code`, o do `jetbrains-toolbox` ou o `pipx`, e fica como está.
+- Os comandos do software em `~/.local/bin` são arquivos comuns. Um link pertence a outro instalador, como o do `jetbrains-toolbox` ou o `pipx`, e fica como está. A exceção é o software com [pasta compartilhada](#pasta-compartilhada-com-o-instalador-oficial), como o `claude-code`.
 - O arquivo responde com a versão dele.
 - O catálogo instala o software por download (`source: github` ou `url`), na sua pasta pessoal. O `poetry`, que vem pelo `uv`, fica de fora.
 
 Depois que o plugin trocar os arquivos, atualize só por ele. Um atualizador próprio, como o `uv self update`, pode escrever por cima dos links, e a próxima instalação para e pede para mover o arquivo.
+
+### Pasta compartilhada com o instalador oficial
+
+O `claude-code` fica onde o instalador oficial da Anthropic o coloca: cada versão é um arquivo em `~/.local/share/claude/versions/`, e `~/.local/bin/claude` é um link para uma delas. O plugin usa essa mesma pasta, então a cópia que você já tem e a do plugin são a mesma.
+
+| Comando | O que faz |
+|---|---|
+| `list` | Registra a cópia do instalador oficial e avisa. Não mexe nos arquivos. |
+| `update` e `install` | Baixam e conferem a recomendada, guardam ao lado das outras e trocam o link. As versões que o plugin não instalou ficam. |
+| `remove` | **Apaga o link e todas as versões da pasta.** Se alguma não foi instalada pelo plugin, antes mostra os arquivos e pergunta. `--yes` pula a pergunta. Configurações e conversas, em `~/.claude`, ficam. |
+
+A atualização automática do próprio software continua funcionando: o `list` mostra a versão que está no link, e uma mais nova que a do catálogo é mantida.
 
 ## O que o `remove` apaga
 
@@ -226,7 +238,7 @@ O `mb software remove <software>` apaga o que o plugin instalou e mantém a sua 
 
 | Apaga | Mantém |
 |---|---|
-| A pasta do software em `~/.local/opt`, os links em `~/.local/bin`, o atalho no menu e o `.app` em `~/Applications` | Configuração e dados na sua pasta pessoal, como `~/.config/...` e as versões do Node em `~/.nvm` |
+| A pasta do software em `~/.local/opt` (ou as versões na [pasta compartilhada](#pasta-compartilhada-com-o-instalador-oficial)), os links em `~/.local/bin`, o atalho no menu e o `.app` em `~/Applications` | Configuração e dados na sua pasta pessoal, como `~/.config/...` e as versões do Node em `~/.nvm` |
 | O pacote `.deb`, com `sudo dpkg -r`, ou a fórmula do `brew` | A configuração do pacote em `/etc` |
 | O que os [comandos de configuração](#comandos-de-configuração) criaram, se o catálogo declara como desfazer e você aceita na pergunta | O pacote `.deb` ou a fórmula do `brew` que já estava na máquina antes do plugin: só o registro sai |
 
@@ -356,6 +368,7 @@ Tudo na pasta da pessoa, sem `sudo`:
 | O quê | Onde |
 |---|---|
 | Arquivos de cada versão | `~/.local/opt/<software>/<versão>/` |
+| Arquivos de cada versão, com `versions_dir` no catálogo | `~/.local/share/claude/versions/<versão>`, no caso do `claude-code` |
 | Comandos (links) | `~/.local/bin/<comando>` |
 | Apps do macOS (`.dmg`, ou `.zip` com `app`) | `~/Applications/<App>.app` |
 | Atalhos de app Linux (`.desktop`) | `~/.local/share/applications/<software>-<arquivo>.desktop` |
@@ -366,7 +379,7 @@ Tudo na pasta da pessoa, sem `sudo`:
 - Garanta que `~/.local/bin` está no `PATH`.
 - Depois de uma atualização, a versão anterior fica guardada ao lado e as mais antigas são apagadas.
 - `~/.local/opt` e `~/Applications` precisam estar no mesmo sistema de arquivos: o app do `.dmg` ou do `.zip` é movido, não copiado.
-- Nome de comando que já existe em `~/.local/bin` e não é de um software deste plugin não é sobrescrito: a instalação para antes de baixar. A exceção é o [comando solto](#comando-solto-em-localbin) do próprio software. Sem registro do software no estado, nem um link que aponta para `~/.local/opt/<software>` conta como do plugin.
+- Nome de comando que já existe em `~/.local/bin` e não é de um software deste plugin não é sobrescrito: a instalação para antes de baixar. As exceções são o [comando solto](#comando-solto-em-localbin) do próprio software e o link para a [pasta compartilhada](#pasta-compartilhada-com-o-instalador-oficial) dele. Sem registro do software no estado, nem um link que aponta para `~/.local/opt/<software>` conta como do plugin.
 - Uma pasta `~/.local/opt/<software>` com conteúdo, de um software que o plugin não registrou (por exemplo, uma instalação feita à mão), não é tocada: a instalação para antes de baixar e pede para mover a pasta.
 - Um `.app` que já está em `~/Applications` e não foi instalado por este plugin não é substituído.
 - Um atalho `.desktop` com o nome que o pacote criaria, mas que não está no registro do software, não é sobrescrito. Os nomes vêm do próprio `.deb`, então essa recusa acontece depois do download, antes de qualquer mudança.
@@ -453,6 +466,7 @@ versions:
 | `homepage` | Opcional: o site oficial, em `https`. Aparece no `info` e vira o link do nome no `list`. |
 | `version_command` | Opcional: o comando e os argumentos que mostram a versão de uma cópia instalada por fora (`[code, --version]`). Só para software sem `verify.type: command`, que já serve para isso. O comando tem de responder sem abrir janela. Com `init`, o plugin carrega o script num `bash` separado e chama a função ali (`[nvm, --version]`). |
 | `flatpak` | Opcional: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`). Serve só para reconhecer uma cópia instalada por ele; o plugin não instala por Flatpak. |
+| `versions_dir` | Opcional: a pasta em que o instalador oficial guarda cada versão como um arquivo com o nome dela (`~/.local/share/claude/versions`). O plugin instala ali, no lugar de `~/.local/opt`, e assume a cópia que o instalador oficial deixou. Fica dois ou mais níveis abaixo de `~/.local/share/`. Exige `format: binary`, escopo `user` e versões em números (`1.2.3`). Veja [Pasta compartilhada](#pasta-compartilhada-com-o-instalador-oficial). |
 | `companions` | Opcional: nomes de outros softwares do catálogo de que este depende para funcionar (`[podman]`). Pode ficar no software, na versão ou no artefato. Veja [Declarar complementos](#declarar-complementos). |
 | `setup` | Opcional: comandos de configuração, antes ou depois de instalar, atualizar e remover. Pode ficar no software, na versão ou no artefato. Veja [Declarar configuração](#declarar-configuração). |
 | `hidden` | Opcional: `true` tira o software do `list`, das listas de escolha e do <kbd>Tab</kbd> enquanto ele não está instalado. Os comandos continuam aceitando o nome, então não serve para impedir a instalação: para isso, use `revoked`. |
@@ -624,7 +638,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
 - **`docker-desktop`:** é o Docker Desktop, com escopo `user` no macOS (`.dmg`) e `system` no Linux (`.deb`, só amd64). O `.deb` depende do `docker-ce-cli`: sem o [repositório apt da Docker](https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository) configurado, o `apt-get` recusa e nada muda.
 - **`google-chrome` e `1password`:** só atualizam a cópia que já está na máquina (`update_only`), e só no Linux, no `.deb`; o `1password` só em amd64, porque não há `.deb` para arm64. Se a máquina tem o repositório apt do fabricante, o `apt upgrade` também os atualiza. Versão mais nova que a do catálogo é mantida. Feche e abra o app depois de atualizar.
 - **`claude-desktop`:** só Linux (beta), escopo `system`. O pacote registra o repositório apt da Anthropic, e daí em diante o `apt upgrade` também o atualiza. Se o sistema já tem uma versão mais nova que a do catálogo, o `update` a mantém; `--force` ou `--version` voltam para a do catálogo. No macOS o único download é um endereço sem versão, que não dá para fixar com `sha256`.
-- **`claude-code`:** o binário se atualiza sozinho e pode criar o próprio `~/.local/bin/claude`. Se esse link já existe e não é do plugin, a instalação para antes de baixar. Para o plugin controlar a versão, use `DISABLE_AUTOUPDATER=1`.
+- **`claude-code`:** o binário se atualiza sozinho, na mesma [pasta](#pasta-compartilhada-com-o-instalador-oficial) que o plugin usa, e pode passar da versão do catálogo ou de uma versão fixada. Para o plugin controlar a versão, use `DISABLE_AUTOUPDATER=1`. A cópia do pacote `apt` (`/usr/bin/claude`) é outra, e o plugin não mexe nela.
 - **`jetbrains-toolbox`:** o app se atualiza sozinho, e o `list` continua mostrando a versão que o plugin instalou. Para o plugin controlar a versão, desligue a atualização automática nas configurações do app. No Linux, é o próprio app que cria o atalho no menu, na primeira vez que abre (rode `jetbrains-toolbox`). O `remove` não apaga esse atalho, nem as IDEs e os dados em `~/.local/share/JetBrains`.
 - **`podman`:** escopo `system`, e a versão depende da máquina, porque o projeto não publica o Podman pronto para Linux (só um cliente remoto) nem o Podman 6 para Mac Intel:
 

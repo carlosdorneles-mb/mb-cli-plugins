@@ -68,6 +68,7 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
    | O download é | Copie |
    |---|---|
    | Um executável solto | `jq.yaml` |
+   | Um executável solto que o instalador oficial guarda por versão (campo `versions_dir`) | `claude-code.yaml` |
    | `.tar.gz` com executáveis | `uv.yaml` |
    | App: `.deb` no Linux e `.dmg` no macOS | `dbeaver.yaml` |
    | App: `.zip` com `.app` no macOS | `vscode.yaml` |
