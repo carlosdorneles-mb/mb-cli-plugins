@@ -15,6 +15,7 @@ import (
 	"software/internal/catalog"
 	"software/internal/commands"
 	"software/internal/installer"
+	"software/internal/live"
 	"software/internal/mbkit"
 	"software/internal/store"
 	"software/internal/verify"
@@ -87,38 +88,54 @@ func registry(getenv func(string) string, stdout, stderr io.Writer) map[string]c
 			if err != nil {
 				return err
 			}
-			return fn(ctx, commands.Env{
+			env := commands.Env{
 				Svc: svc, Out: stdout, Err: stderr, Getenv: getenv,
-				Color: commands.ColorEnabled(getenv, stdout), Links: commands.LinksEnabled(getenv, stdout),
+				Color: commands.ColorEnabled(getenv, stdout), ErrColor: commands.ColorEnabled(getenv, stderr), Links: commands.LinksEnabled(getenv, stdout),
 				Choose: mbkit.Filter, Confirm: mbkit.Confirm, RunSetup: mbkit.RunSetup,
-			}, args)
+			}
+			if commands.LiveEnabled(getenv, stderr) {
+				env = withLive(env, live.New(stderr, env.ErrColor))
+				defer env.Live.Clear()
+			}
+			return fn(ctx, env, args)
 		}
-	}
-	// installed only needs the state file; a broken catalog costs it the
-	// revoked and not-in-catalog notes, not the whole listing.
-	installed := func(ctx context.Context, args []string) error {
-		env := commands.Env{Out: stdout, Err: stderr, Getenv: getenv}
-		svc, err := newService(getenv)
-		if err == nil {
-			env.Svc = svc
-			return commands.InstalledState(ctx, env, args, true)
-		}
-		layout, lerr := store.NewLayout(getenv)
-		if lerr != nil {
-			return err
-		}
-		fmt.Fprintf(stderr, "catalog unavailable: %v\n", err)
-		env.Svc = &installer.Service{Layout: layout}
-		return commands.InstalledState(ctx, env, args, false)
 	}
 	return map[string]command{
-		"list":      withService(commands.List),
-		"info":      withService(commands.Info),
-		"install":   withService(commands.Install),
-		"update":    withService(commands.Update),
-		"installed": installed,
-		"remove":    withService(commands.Remove),
+		"list":    withService(commands.List),
+		"info":    withService(commands.Info),
+		"install": withService(commands.Install),
+		"update":  withService(commands.Update),
+		"remove":  withService(commands.Remove),
 	}
+}
+
+// withLive clears the line before anything else reaches the terminal: a
+// result, a log line, a question or the sudo prompt.
+func withLive(e commands.Env, line *live.Line) commands.Env {
+	e.Live, e.Out, e.Err = line, line.Before(e.Out), line.Before(e.Err)
+	log, canSudo := e.Svc.Log, e.Svc.CanSudo
+	e.Svc.Progress = line.Show
+	e.Svc.Log = func(level, msg string, attrs ...string) {
+		// debug goes to the log file only: --verbose turns the line off.
+		if level != "debug" {
+			line.Clear()
+		}
+		log(level, msg, attrs...)
+	}
+	e.Svc.CanSudo = func(ctx context.Context) bool {
+		line.Clear()
+		return canSudo(ctx)
+	}
+	confirm, runSetup := e.Confirm, e.RunSetup
+	e.Confirm = func(ctx context.Context, prompt string) error {
+		line.Clear()
+		return confirm(ctx, prompt)
+	}
+	e.RunSetup = func(ctx context.Context, program string, args []string) error {
+		line.Clear()
+		return runSetup(ctx, program, args)
+	}
+	return e
 }
 
 // complete prints the candidates for the software argument. The wrapper
@@ -168,9 +185,10 @@ func main() {
 	os.Exit(code)
 }
 
-// run returns 0 on success, 130 when the person leaves a question, 1 without
-// a message when the answer is no, both as mb does, and 1 on any failure: 2, 126 and 127 belong to mb and the shell, so the
-// plugin never uses them.
+// run returns 0 on success, 130 when the person leaves a question or stops
+// the command, 1 without a message when the answer is no, both as mb does, and
+// 1 on any failure: 2, 126 and 127 belong to mb and the shell, so the plugin
+// never uses them.
 func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	// In completion mode stdout carries only candidates and nothing may run.
 	if getenv("MB_COMPLETE") != "" {
@@ -190,8 +208,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return 130
 	} else if errors.Is(err, mbkit.ErrDeclined) {
 		return 1
+	} else if errors.As(err, new(commands.Reported)) {
+		return 1
+	} else if errors.Is(err, context.Canceled) {
+		return 130
 	} else if err != nil {
 		mbkit.Log("error", err.Error())
+		if ctx.Err() != nil {
+			return 130
+		}
 		return 1
 	}
 	return 0

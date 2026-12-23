@@ -75,7 +75,7 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
    | Script carregado pelo shell (campo `init`) | `nvm.yaml` |
    | Ferramenta Python do PyPI | `poetry.yaml` |
 
-3. Salve como `<software>.yaml`. O nome do arquivo e o campo `name` são iguais: letras minúsculas, números e hífen, começando por letra.
+3. Salve como `<software>.yaml`. O nome do arquivo e o campo `name` são iguais: letras minúsculas, números e hífen, sem começar por hífen.
 4. Escreva a `description` em inglês, curta, e o `homepage` com o site oficial: os dois aparecem no `mb software info`.
 5. Ajuste os demais campos conforme o [Formato do catálogo](../README.md#formato-do-catálogo) e preencha `bin` com o caminho do executável **dentro** do pacote. Para descobrir, liste o conteúdo:
 
@@ -137,6 +137,8 @@ O `make catalog-hash` diz o hash do que **você** baixou. A conferência só val
 | `claude-code` | `<versão>/manifest.json`, na mesma pasta base da `url` |
 | `claude-desktop` | [`Packages` do repositório apt](https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages); para arm64, troque `binary-amd64` por `binary-arm64` |
 | `docker-desktop` | `checksums.txt`, na mesma pasta de cada `url` |
+| `google-chrome` | [`Packages` do repositório apt](https://dl.google.com/linux/chrome/deb/dists/stable/main/binary-amd64/Packages), pacote `google-chrome-stable`; para arm64, troque `binary-amd64` por `binary-arm64` |
+| `1password` | [`Packages` do repositório apt](https://downloads.1password.com/linux/debian/amd64/dists/stable/main/binary-amd64/Packages), pacote `1password` |
 | `jetbrains-toolbox` | a própria `url` com `.sha256` no fim; a versão atual está em `https://data.services.jetbrains.com/products/releases?code=TBA&latest=true&type=release`, campo `build` |
 | `podman` (Ubuntu) | campo `SHA256` do pacote `podman` no `Packages.xz` do Ubuntu, em `http://archive.ubuntu.com/ubuntu/dists/<série>/universe/binary-amd64/` (`<série>-updates` para as atualizações); para arm64, `http://ports.ubuntu.com/ubuntu-ports/dists/<série>/universe/binary-arm64/` |
 | `psql` e `mysql` (Ubuntu) | como no `podman`, trocando `universe` por `main`; os pacotes são `postgresql-client-<maior>` e `mysql-client-core` (`mysql-client-core-8.0` no 24.04) |
@@ -199,7 +201,7 @@ O resto do bloco continua no arquivo. Apagar a versão em vez de revogar deixa n
      unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
      mb plugins marketplace link .
      mb software install jq
-     mb software installed
+     mb software list --installed
      mb software remove jq --yes
    )
    ```

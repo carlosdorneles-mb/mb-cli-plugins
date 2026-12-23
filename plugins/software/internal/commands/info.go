@@ -27,6 +27,9 @@ func Info(ctx context.Context, e Env, args []string) error {
 		return fmt.Errorf("invalid software name %q", name)
 	}
 	sw, ok := e.Svc.Catalog[name]
+	if rec, installed := st.Records[name]; !ok && installed {
+		return fmt.Errorf("%s %s is installed, but it is no longer in the catalog; to remove it, run: mb software remove %s", name, rec.Version, name)
+	}
 	if !ok {
 		return fmt.Errorf("%s is not in the catalog", name)
 	}
@@ -40,9 +43,6 @@ func Info(ctx context.Context, e Env, args []string) error {
 		if current.version != "" {
 			have = current.version + ", " + have
 		}
-	}
-	if rec.Pinned {
-		have += " (pinned)"
 	}
 	homepage := orDash(sw.Homepage)
 	if e.Links && sw.Homepage != "" {

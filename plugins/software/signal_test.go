@@ -90,8 +90,8 @@ func TestSignal_InstallCleansWorkDir(t *testing.T) {
 				t.Fatal("helper did not exit after the signal")
 			}
 			var exit *exec.ExitError
-			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-				t.Fatalf("helper exit = %v, want code 1 (a handled cancel)", err)
+			if !errors.As(err, &exit) || exit.ExitCode() != 130 {
+				t.Fatalf("helper exit = %v, want code 130 (a handled cancel)", err)
 			}
 			if _, err := os.Lstat(workdir); !errors.Is(err, fs.ErrNotExist) {
 				t.Fatalf("work dir %s left behind after %s: %v", workdir, sig, err)

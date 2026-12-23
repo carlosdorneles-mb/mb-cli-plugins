@@ -4,7 +4,6 @@ package commands
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"slices"
 	"sort"
@@ -13,6 +12,7 @@ import (
 
 	"software/internal/catalog"
 	"software/internal/installer"
+	"software/internal/live"
 	"software/internal/store"
 )
 
@@ -21,9 +21,11 @@ type Env struct {
 	Svc      *installer.Service
 	Out, Err io.Writer
 	Getenv   func(string) string
-	// Color paints the output and Links makes names clickable; ColorEnabled
-	// and LinksEnabled decide them.
-	Color, Links bool
+	// Color paints Out, ErrColor paints Err and Links makes names clickable;
+	// ColorEnabled and LinksEnabled decide them.
+	Color, ErrColor, Links bool
+	// Live is the line of the step running now, nil when it cannot be drawn.
+	Live *live.Line
 	// Choose asks the person to pick one option.
 	Choose func(ctx context.Context, prompt string, options []string) (string, error)
 	// Confirm asks a yes or no question; a no is mbkit.ErrDeclined.
@@ -55,6 +57,9 @@ const (
 	// Not "update available": these copies are only updated once the person agrees.
 	statusOutsideOld = "outdated, " + statusOutside
 	statusOutsideNew = "newer, " + statusOutside
+
+	statusGone        = "not in catalog"
+	statusVersionGone = "version not in catalog"
 )
 
 // compareOutside orders have, a version read from the system, against target:
@@ -102,6 +107,11 @@ type state struct {
 // is said to miss a companion: the rest is not its to complete.
 func (s state) label(sw catalog.Software) string {
 	label := s.status
+	if sw.Versions[s.version].Revoked && s.by == "mb" {
+		label += ", revoked" // update replaces it despite the pin
+	} else if s.pinned {
+		label += ", pinned"
+	}
 	if missing := s.missing(); len(missing) > 0 {
 		label += ", missing " + strings.Join(missing, ", ")
 	}
@@ -161,6 +171,10 @@ func ownState(ctx context.Context, e Env, st store.State, sw catalog.Software) s
 	if installed {
 		s.by = "mb"
 	}
+	if _, listed := e.Svc.Catalog[sw.Name]; installed && !listed {
+		s.status = statusGone
+		return s
+	}
 	if !runs {
 		return s
 	}
@@ -206,50 +220,9 @@ func listStatus(sw catalog.Software, target string, plat catalog.Platform, rec s
 		return "not installed"
 	}
 	if !listed {
-		return "pinned, not in catalog"
+		return statusVersionGone
 	}
 	return "ok"
-}
-
-// Installed lists what the state file records.
-func Installed(ctx context.Context, e Env, args []string) error {
-	return InstalledState(ctx, e, args, true)
-}
-
-// InstalledState is Installed; withCatalog false skips the notes that compare
-// the record with the catalog, for when the catalog could not be loaded.
-func InstalledState(_ context.Context, e Env, args []string, withCatalog bool) error {
-	if len(args) != 0 {
-		return fmt.Errorf("usage: installed takes no arguments")
-	}
-	st, err := e.Svc.Layout.LoadState()
-	if err != nil {
-		return err
-	}
-	if len(st.Records) == 0 {
-		fmt.Fprintln(e.Out, "No software installed.")
-		return nil
-	}
-	tw := table(e.Out)
-	fmt.Fprintln(tw, "NAME\tVERSION\tSCOPE\tSOURCE\tNOTES")
-	for _, name := range sortedNames(st.Records) {
-		r := st.Records[name]
-		var notes []string
-		if r.Pinned {
-			notes = append(notes, "pinned")
-		}
-		if withCatalog {
-			if sw, ok := e.Svc.Catalog[name]; !ok {
-				notes = append(notes, "not in catalog")
-			} else if v, ok := sw.Versions[r.Version]; !ok {
-				notes = append(notes, "version not in catalog")
-			} else if v.Revoked {
-				notes = append(notes, "revoked")
-			}
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", name, r.Version, orDash(r.Scope), orDash(r.Source), strings.Join(notes, ", "))
-	}
-	return tw.Flush()
 }
 
 // Complete returns the candidates of command for the argument named target.

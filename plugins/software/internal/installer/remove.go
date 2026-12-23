@@ -84,7 +84,7 @@ func (s *Service) removeBrew(ctx context.Context, name string, rec store.Record)
 	if s.Runner == nil {
 		return false, errors.New("no command runner to run brew")
 	}
-	s.log("info", "Uninstalling "+name, "formula", rec.Formula)
+	s.step(name, "Removing", rec.Version, "formula", rec.Formula)
 	if _, err := (brewRunner{s.Runner}).Run(ctx, brewCmd("uninstall", rec.Formula)); err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()

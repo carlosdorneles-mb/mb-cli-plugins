@@ -183,12 +183,12 @@ func (s *Service) installBrew(ctx context.Context, req Request, p plan) (Result,
 	case upgrade:
 		// brew cannot go back to the old version, so a failed upgrade or
 		// check has nothing to roll back; the record keeps the old version.
-		s.log("info", "Upgrading "+name+" to "+p.version, "formula", formula)
+		s.step(name, "Upgrading", "to "+p.version, "formula", formula)
 		if _, err := run.Run(ctx, brewCmd("upgrade", formula)); err != nil {
 			return res, fmt.Errorf("%s %s: brew upgrade: %w", name, p.version, err)
 		}
 	case !preexisting:
-		s.log("info", "Installing "+name+" "+p.version, "formula", formula)
+		s.step(name, "Installing", p.version, "formula", formula)
 		if _, err := run.Run(ctx, brewCmd("install", formula)); err != nil {
 			return res, fmt.Errorf("%s %s: brew install: %w", name, p.version, err)
 		}
@@ -203,7 +203,7 @@ func (s *Service) installBrew(ctx context.Context, req Request, p plan) (Result,
 	// formula depends on it), the new one is rolled back and the old record
 	// still describes what is installed.
 	if owned != "" {
-		s.log("info", "Uninstalling the formula of "+name+" "+prev.Version, "formula", owned)
+		s.log("debug", "Uninstalling the formula of "+name+" "+prev.Version, "formula", owned)
 		if _, err := run.Run(ctx, brewCmd("uninstall", owned)); err != nil && !formulaAbsent(err) {
 			return res, rollback(fmt.Errorf("%s %s: brew uninstall %s: %w", name, p.version, owned, err))
 		}

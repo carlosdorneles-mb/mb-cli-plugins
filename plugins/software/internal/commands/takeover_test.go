@@ -46,7 +46,7 @@ func TestTakeOver_OnlyAnOlderSystemPackage(t *testing.T) {
 			// It needs a path that exists.
 			f.svc.LookPath = func(string) (string, error) { return "/bin/sh", nil }
 		}
-		from, done, err := takeOver(context.Background(), f.withEnv(map[string]string{"MB_FLAG_FORCE": c.force}), "tool")
+		from, done, err := takeOver(context.Background(), f.withEnv(map[string]string{"MB_FLAG_FORCE": c.force}), "tool", func(r installer.Result) { printResult(f.env(), r) })
 		got := ""
 		if err != nil {
 			got = err.Error()
@@ -108,7 +108,7 @@ func TestUpdateAll_AsksAboutOutdatedPackagesFromOutside(t *testing.T) {
 		out        string
 	}{
 		// Without sudo here, trying shows up as the refusal of the install.
-		{name: "yes", have: "1", asked: true, tried: true},
+		{name: "yes", have: "1", asked: true, tried: true, out: "\n1 failed\n"},
 		{name: "no", have: "1", answer: mbkit.ErrDeclined, asked: true},
 		{name: "escape", have: "1", answer: mbkit.ErrCanceled, asked: true, canceled: true},
 		{name: "no terminal", have: "1", answer: mbkit.ErrNoTerminal, asked: true, warned: true},
@@ -133,7 +133,7 @@ func TestUpdateAll_AsksAboutOutdatedPackagesFromOutside(t *testing.T) {
 		if (warning == "tool was not updated; run: mb software update tool") != c.warned {
 			t.Errorf("%s: warning = %q", c.name, warning)
 		}
-		if asked && !strings.Contains(f.errb.String(), "  tool 1 -> 2\n") {
+		if asked && !strings.Contains(f.errb.String(), "  tool  1 -> 2\n") {
 			t.Errorf("%s: shown = %q", c.name, f.errb.String())
 		}
 	}

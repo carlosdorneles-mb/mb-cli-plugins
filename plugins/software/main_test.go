@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"software/internal/store"
 	"software/internal/verify"
 )
 
@@ -112,7 +111,7 @@ func TestNewService_FromEnv(t *testing.T) {
 	}
 }
 
-func TestRun_ListInstalledInfo(t *testing.T) {
+func TestRun_ListAndInfo(t *testing.T) {
 	t.Parallel()
 
 	env := writeEnv(t)
@@ -122,10 +121,6 @@ func TestRun_ListInstalledInfo(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "tool") {
 		t.Fatalf("list = %q", out.String())
-	}
-	out.Reset()
-	if code := run(context.Background(), []string{"installed"}, env, &out, &errb); code != 0 || out.String() != "No software installed.\n" {
-		t.Fatalf("installed code = %d out %q", code, out.String())
 	}
 	out.Reset()
 	if code := run(context.Background(), []string{"info", "tool"}, env, &out, &errb); code != 0 || !strings.Contains(out.String(), "A tool") {
@@ -182,35 +177,6 @@ func breakCatalog(t *testing.T, env func(string) string) {
 	p := filepath.Join(env("MB_PLUGIN_DIR"), "catalog", "tool.yaml")
 	if err := os.WriteFile(p, []byte("name: other\n"), 0o644); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func seedState(t *testing.T, env func(string) string) {
-	t.Helper()
-	l, err := store.NewLayout(env)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st := store.State{Records: map[string]store.Record{"tool": {Name: "tool", Version: "1.0", Scope: "user", Source: "apt"}}}
-	if err := l.SaveState(st); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestRun_InstalledDegradesOnBadCatalog(t *testing.T) {
-	t.Parallel()
-	env := writeEnv(t)
-	seedState(t, env)
-	breakCatalog(t, env)
-	var out, errb bytes.Buffer
-	if code := run(context.Background(), []string{"installed"}, env, &out, &errb); code != 0 {
-		t.Fatalf("code = %d, stderr %q", code, errb.String())
-	}
-	if !strings.Contains(out.String(), "tool") || strings.Contains(out.String(), "not in catalog") {
-		t.Errorf("stdout = %q, want the row without catalog notes", out.String())
-	}
-	if !strings.HasPrefix(errb.String(), "catalog unavailable: ") {
-		t.Errorf("stderr = %q", errb.String())
 	}
 }
 

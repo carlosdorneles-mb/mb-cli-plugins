@@ -1,0 +1,314 @@
+package commands
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"software/internal/installer"
+	"software/internal/mbkit"
+	"software/internal/store"
+)
+
+// Reported is a failure the person has already read, so it only decides the
+// exit code.
+type Reported struct{ Err error }
+
+func (r Reported) Error() string { return r.Err.Error() }
+func (r Reported) Unwrap() error { return r.Err }
+
+// Update moves one software, or every installed one, to the recommended
+// version. --force (MB_FLAG_FORCE) reinstalls, pinned ones included. One that is
+// named and came from outside as a system package is taken over; without a
+// name, the person is asked about the outdated ones, before anything changes.
+func Update(ctx context.Context, e Env, args []string) error {
+	if len(args) > 1 {
+		return errors.New("usage: update [<software>] [--force]")
+	}
+	if len(args) == 1 {
+		return update(ctx, e, args[0], func(_ string, r installer.Result, err error) {
+			if err == nil || r.Changed {
+				printResult(e, r)
+			}
+		})
+	}
+	return updateAll(ctx, e)
+}
+
+func updateAll(ctx context.Context, e Env) error {
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return err
+	}
+	outside := outdatedPackages(ctx, e, st)
+	if len(st.Records)+len(outside) == 0 {
+		fmt.Fprintln(e.Out, "No software installed.")
+		return nil
+	}
+	if outside, err = agreeOutside(ctx, e, outside); err != nil {
+		return err
+	}
+	if len(st.Records)+len(outside) == 0 {
+		return nil
+	}
+
+	t := tally{e: e, seen: map[string]outcome{}}
+	names := append([]string{""}, outside...)
+	for _, name := range append(sortedNames(st.Records), outside...) {
+		t.width = max(t.width, len(name))
+	}
+	e.Live.Expect(toMove(e, st) + len(outside))
+	var errs []error
+	for i, name := range names {
+		if i == 0 && len(st.Records) == 0 {
+			continue
+		}
+		failed := t.failed
+		err := update(ctx, e, name, t.add)
+		if errors.Is(err, mbkit.ErrCanceled) || ctx.Err() != nil {
+			return err
+		}
+		if err != nil && t.failed == failed {
+			t.fail(err) // before it got to any software
+		}
+		errs = append(errs, err)
+	}
+	if t.lines {
+		fmt.Fprintln(e.Out)
+	}
+	fmt.Fprintln(e.Out, t.summary())
+	if err := errors.Join(errs...); err != nil {
+		return Reported{err}
+	}
+	return nil
+}
+
+// toMove counts the installed software an update of everything changes.
+func toMove(e Env, st store.State) int {
+	force, n := e.Getenv("MB_FLAG_FORCE") == "1", 0
+	for name, rec := range st.Records {
+		if _, runs := e.Svc.Catalog[name].RecommendedFor(e.Svc.CurrentHost()); !runs {
+			continue
+		}
+		if force || e.Svc.UpdateTarget(name, rec, force) != rec.Version {
+			n++
+		}
+	}
+	return n
+}
+
+// outdatedPackages names the system packages from outside that are behind the
+// catalog.
+func outdatedPackages(ctx context.Context, e Env, st store.State) []string {
+	var found []string
+	for _, name := range sortedNames(e.Svc.Catalog) {
+		sw := e.Svc.Catalog[name]
+		target, runs := sw.RecommendedFor(e.Svc.CurrentHost())
+		if _, installed := st.Records[name]; installed || !runs || sw.ScopeFor(target, e.Svc.CurrentPlatform()) != "system" {
+			continue
+		}
+		if s := ownState(ctx, e, st, sw); s.status == statusOutsideOld && s.systemPackage() != "" {
+			found = append(found, name)
+		}
+	}
+	return found
+}
+
+// agreeOutside asks once for all of them, since each needs sudo and becomes
+// this plugin's to update. A no leaves them, and so does having no one to ask.
+func agreeOutside(ctx context.Context, e Env, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return nil, err
+	}
+	have, target := map[string]string{}, map[string]string{}
+	nameWidth, haveWidth := 0, 0
+	for _, n := range names {
+		have[n] = ownState(ctx, e, st, e.Svc.Catalog[n]).version
+		target[n], _ = e.Svc.Catalog[n].RecommendedFor(e.Svc.CurrentHost())
+		nameWidth, haveWidth = max(nameWidth, len(n)), max(haveWidth, len(have[n]))
+	}
+	fmt.Fprintln(e.Err, paint(e.ErrColor, ansiBold+ansiYellow, "These system packages were installed outside mb and are outdated:"))
+	for _, n := range names {
+		// Padded outside the paint: the escapes would count as width.
+		fmt.Fprintf(e.Err, "  %s%*s  %s%*s -> %s\n",
+			paint(e.ErrColor, ansiBold, n), nameWidth-len(n), "",
+			paint(e.ErrColor, ansiDim, have[n]), haveWidth-len(have[n]), "",
+			paint(e.ErrColor, ansiGreen, target[n]))
+	}
+	fmt.Fprintln(e.Err)
+	err = e.Confirm(ctx, "Update them too?")
+	switch {
+	case errors.Is(err, mbkit.ErrDeclined):
+		return nil, nil
+	case errors.Is(err, mbkit.ErrNoTerminal):
+		for _, n := range names {
+			e.log("warn", n+" was not updated; run: mb software update "+n)
+		}
+		return nil, nil
+	}
+	return names, err
+}
+
+// update runs the update of name, or of everything installed when it is "".
+// done gets each software as it ends.
+func update(ctx context.Context, e Env, name string, done func(string, installer.Result, error)) error {
+	from, current, err := takeOver(ctx, e, name, func(r installer.Result) { done(name, r, nil) })
+	if err != nil || current {
+		return err
+	}
+	var agreed setup
+	_, err = e.Svc.Update(ctx, name, e.Getenv("MB_FLAG_FORCE") == "1", installer.UpdateHooks{
+		Before: func(n, version string) error {
+			var err error
+			if agreed, err = askSetup(ctx, e, n, version, "update", false); err != nil {
+				return err
+			}
+			return agreed.runBefore(ctx, e)
+		},
+		After:    func(string, string) error { return agreed.runAfter(ctx, e) },
+		Done:     done,
+		TakeOver: from,
+	})
+	if err != nil || name == "" {
+		return err
+	}
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return err
+	}
+	sw := e.Svc.Catalog[name]
+	warnAbsent(e, name, absentNames(companionsOf(ctx, e, st, sw, versionHere(e, st, sw))))
+	return nil
+}
+
+// takeOver finds the system package an update of name starts from, when this
+// plugin did not install it. done says there is nothing to update. What it
+// cannot tell, such as an unknown name, is left for the update to report.
+func takeOver(ctx context.Context, e Env, name string, report func(installer.Result)) (from installer.SystemPackage, done bool, err error) {
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return from, false, err
+	}
+	sw, listed := e.Svc.Catalog[name]
+	if _, installed := st.Records[name]; installed || !listed {
+		return from, false, nil
+	}
+	s := ownState(ctx, e, st, sw)
+	pkg := s.systemPackage()
+	switch {
+	case s.by == "":
+		return from, false, nil
+	case pkg == "":
+		return from, false, fmt.Errorf("%s was installed outside mb (%s); update it with the tool that installed it", name, s.outside)
+	case s.version == "":
+		return from, false, fmt.Errorf("%s: cannot read the version of the %s", name, s.outside)
+	case s.status == statusOutsideNew, s.status == statusOutside && e.Getenv("MB_FLAG_FORCE") != "1":
+		report(installer.Result{Name: name, Version: s.version, Reason: s.status})
+		return from, true, nil
+	}
+	return installer.SystemPackage{Name: pkg, Version: s.version}, false, nil
+}
+
+type outcome int
+
+const (
+	current outcome = iota
+	skipped
+	reinstalled
+	updated
+)
+
+// tally reports an update of everything: a line for what changed or needs
+// attention and only a count of what was already up to date.
+type tally struct {
+	e      Env
+	width  int
+	failed int
+	seen   map[string]outcome
+	// lines says something is above the summary.
+	lines bool
+}
+
+// add ignores a cancel, which ends the update and is no failure.
+func (t *tally) add(_ string, r installer.Result, err error) {
+	if err == nil || r.Changed {
+		t.result(r)
+	}
+	if err != nil && !errors.Is(err, mbkit.ErrCanceled) && !errors.Is(err, context.Canceled) {
+		t.fail(err)
+	}
+}
+
+func (t *tally) fail(err error) {
+	t.failed++
+	t.lines = true
+	t.e.log("error", err.Error())
+}
+
+func (t *tally) result(r installer.Result) {
+	got := current
+	switch {
+	case r.Skipped:
+		got = skipped
+	case r.Changed && r.From == r.Version:
+		got = reinstalled
+	case r.Changed:
+		got = updated
+	}
+	// The companion of a package from outside comes up twice.
+	if before, again := t.seen[r.Name]; again && got <= before {
+		return
+	}
+	t.seen[r.Name] = got
+
+	if got == current && t.e.Getenv("MB_VERBOSE") != "1" {
+		return
+	}
+	t.lines = true
+	color, name := t.e.Color, r.Name+strings.Repeat(" ", max(0, t.width-len(r.Name)))
+	switch {
+	case !color || got == current:
+		printResult(t.e, r)
+	case got == skipped:
+		fmt.Fprintf(t.e.Out, "%s %s  %s, %s\n", paint(true, ansiYellow, "-"), name, paint(true, ansiYellow, "skipped"), r.Reason)
+	case got == reinstalled:
+		fmt.Fprintf(t.e.Out, "%s%s  %s%s\n", doneMark, paint(true, ansiBold, name), paint(true, ansiGreen, r.Version), note(joinReason("reinstalled", r.Reason)))
+	default:
+		fmt.Fprintf(t.e.Out, "%s%s  %s -> %s%s\n", doneMark, paint(true, ansiBold, name), paint(true, ansiDim, r.From), paint(true, ansiGreen, r.Version), note(r.Reason))
+	}
+}
+
+func joinReason(first, second string) string {
+	if second == "" {
+		return first
+	}
+	return first + ", " + second
+}
+
+func (t *tally) summary() string {
+	count := map[outcome]int{}
+	for _, o := range t.seen {
+		count[o]++
+	}
+	var parts []string
+	for _, p := range []struct {
+		n           int
+		text, style string
+	}{
+		{count[updated], "updated", ansiGreen},
+		{count[reinstalled], "reinstalled", ansiGreen},
+		{t.failed, "failed", ansiRed},
+		{count[skipped], "skipped", ansiYellow},
+		{count[current], "already up to date", ansiDim},
+	} {
+		if p.n > 0 {
+			parts = append(parts, paint(t.e.Color, p.style, fmt.Sprintf("%d %s", p.n, p.text)))
+		}
+	}
+	return strings.Join(parts, ", ")
+}

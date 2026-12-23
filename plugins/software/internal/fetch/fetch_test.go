@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -57,7 +58,7 @@ func TestFetch_ComputesAndMatchesSHA256(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// O_EXCL refuses to reuse a name, so each case gets its own dir.
 			dir := newDir(t)
-			f, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/tool.tar.gz", tt.want)
+			f, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/tool.tar.gz", tt.want, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -84,7 +85,7 @@ func TestFetch_MismatchRemovesFile(t *testing.T) {
 	dir := newDir(t)
 
 	want := strings.Repeat("0", 64)
-	_, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/x.bin", want)
+	_, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/x.bin", want, nil)
 	if err == nil {
 		t.Fatal("want error")
 	}
@@ -106,7 +107,7 @@ func TestFetch_RefusesPlainHTTP(t *testing.T) {
 	dir := newDir(t)
 
 	for _, u := range []string{srv.URL + "/x", "ftp://example.com/x", "file:///etc/passwd", "/x"} {
-		if _, err := Fetch(context.Background(), srv.Client(), dir.Path(), u, ""); err == nil {
+		if _, err := Fetch(context.Background(), srv.Client(), dir.Path(), u, "", nil); err == nil {
 			t.Fatalf("%s: want error", u)
 		}
 	}
@@ -129,7 +130,7 @@ func TestFetch_RefusesRedirectToHTTP(t *testing.T) {
 	t.Cleanup(srv.Close)
 	dir := newDir(t)
 
-	_, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/x", "")
+	_, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/x", "", nil)
 	if err == nil {
 		t.Fatal("want error")
 	}
@@ -160,7 +161,7 @@ func TestFetch_RefusesRedirectToHTTPWithBareClient(t *testing.T) {
 	dir := newDir(t)
 
 	// srv.Client() has no redirect policy of its own: Fetch must add it.
-	if _, err := Fetch(context.Background(), srv.Client(), dir.Path(), srv.URL+"/x", ""); err == nil {
+	if _, err := Fetch(context.Background(), srv.Client(), dir.Path(), srv.URL+"/x", "", nil); err == nil {
 		t.Fatal("want error")
 	}
 	mu.Lock()
@@ -182,7 +183,7 @@ func TestFetch_CapsRedirects(t *testing.T) {
 	t.Cleanup(srv.Close)
 	dir := newDir(t)
 
-	if _, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/loop", ""); err == nil {
+	if _, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/loop", "", nil); err == nil {
 		t.Fatal("want error")
 	}
 }
@@ -199,7 +200,7 @@ func TestFetch_FollowsHTTPSRedirect(t *testing.T) {
 	t.Cleanup(srv.Close)
 	dir := newDir(t)
 
-	f, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/start", sum(payload))
+	f, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/start", sum(payload), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +218,7 @@ func TestFetch_BadStatusLeavesNothing(t *testing.T) {
 	t.Cleanup(srv.Close)
 	dir := newDir(t)
 
-	if _, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/x", ""); err == nil {
+	if _, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/x", "", nil); err == nil {
 		t.Fatal("want error")
 	}
 	entries, _ := os.ReadDir(dir.Path())
@@ -250,7 +251,7 @@ func TestFetch_ContextCancelMidBodyLeavesNothing(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		cancel()
 	}()
-	if _, err := Fetch(ctx, tlsClient(srv), path, srv.URL+"/big.bin", ""); err == nil {
+	if _, err := Fetch(ctx, tlsClient(srv), path, srv.URL+"/big.bin", "", nil); err == nil {
 		t.Fatal("want error")
 	}
 	entries, _ := os.ReadDir(path)
@@ -288,7 +289,7 @@ func TestFetch_FileNameIsSanitized(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {
-			f, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+tt.url, "")
+			f, err := Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+tt.url, "", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -335,5 +336,30 @@ func TestWorkdir_IsUnderTmp(t *testing.T) {
 	}
 	if st.Mode().Perm() != 0o700 {
 		t.Fatalf("mode = %v", st.Mode().Perm())
+	}
+}
+
+func TestFetch_ReportsProgress(t *testing.T) {
+	t.Parallel()
+	body := strings.Repeat("x", 100_000)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100000")
+		io.WriteString(w, body)
+	}))
+	defer srv.Close()
+	dir, err := NewWorkdir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	var last, total int64
+	_, err = Fetch(context.Background(), tlsClient(srv), dir.Path(), srv.URL+"/x", "", func(done, all int64) {
+		if done <= last {
+			t.Errorf("done went from %d to %d", last, done)
+		}
+		last, total = done, all
+	})
+	if err != nil || last != 100_000 || total != 100_000 {
+		t.Errorf("done = %d of %d, err = %v", last, total, err)
 	}
 }

@@ -59,7 +59,10 @@ func systemRecordError(name string) error {
 // installed outside this plugin, that the update of one name starts from.
 type UpdateHooks struct {
 	Before, After func(name, version string) error
-	TakeOver      SystemPackage
+	// Done gets each result as soon as it is final. With an error, res.Changed
+	// says the software did move and only its setup failed.
+	Done     func(name string, res Result, err error)
+	TakeOver SystemPackage
 }
 
 // SystemPackage is an installed Debian package.
@@ -90,7 +93,7 @@ func (s *Service) Update(ctx context.Context, name string, force bool, hooks Upd
 			return nil, fmt.Errorf("%s is not in the catalog", name)
 		}
 		names = nil
-		for _, c := range s.Catalog[name].CompanionsFor(s.updateTarget(name, st.Records[name], force), s.CurrentPlatform()) {
+		for _, c := range s.Catalog[name].CompanionsFor(s.UpdateTarget(name, st.Records[name], force), s.CurrentPlatform()) {
 			if _, ok := st.Records[c]; ok {
 				names = append(names, c)
 			}
@@ -110,7 +113,13 @@ func (s *Service) Update(ctx context.Context, name string, force bool, hooks Upd
 			results = append(results, res)
 		}
 		if err != nil {
-			errs = append(errs, withName(n, err))
+			err = withName(n, err)
+			errs = append(errs, err)
+		}
+		if hooks.Done != nil {
+			hooks.Done(n, res, err)
+		}
+		if err != nil {
 			// Every later install would fail the same way, and name counts on
 			// its companions.
 			if name != "" || errors.Is(err, mbkit.ErrCanceled) || ctx.Err() != nil || errors.Is(err, store.ErrLocked) {
@@ -121,9 +130,9 @@ func (s *Service) Update(ctx context.Context, name string, force bool, hooks Upd
 	return results, errors.Join(errs...)
 }
 
-// updateTarget is the version name ends at: the recommended one, unless the pin
+// UpdateTarget is the version name ends at: the recommended one, unless the pin
 // or this machine keeps the installed one.
-func (s *Service) updateTarget(name string, rec store.Record, force bool) string {
+func (s *Service) UpdateTarget(name string, rec store.Record, force bool) string {
 	sw := s.Catalog[name]
 	target, ok := sw.RecommendedFor(s.CurrentHost())
 	if !ok || rec.Pinned && !force && !sw.Versions[rec.Version].Revoked {

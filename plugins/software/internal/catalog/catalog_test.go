@@ -234,7 +234,7 @@ func TestValidate_PkgRequiresSystemScope(t *testing.T) {
 
 func TestValidate_RejectsPathLikeNames(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"../x", "a/b", "A", "", "-x", "1a", "a b"} {
+	for _, name := range []string{"../x", "a/b", "A", "", "-x", "a b"} {
 		t.Run("name "+name, func(t *testing.T) {
 			t.Parallel()
 			if ValidName(name) {
@@ -262,7 +262,7 @@ func TestValidate_RejectsPathLikeNames(t *testing.T) {
 			}
 		})
 	}
-	if !ValidVersion("1.0.0+build~1") || !ValidName("kubectl-x2") {
+	if !ValidVersion("1.0.0+build~1") || !ValidName("kubectl-x2") || !ValidName("1password") {
 		t.Fatal("valid values rejected")
 	}
 }

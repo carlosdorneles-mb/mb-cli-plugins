@@ -55,7 +55,7 @@ func (s *Service) stageUV(ctx context.Context, name string, p plan, optName stri
 	}
 	venv := filepath.Join(staging, "venv")
 	spec := p.ver.Package + "==" + p.version
-	s.log("info", "Installing "+name+" "+p.version, "package", spec)
+	s.step(name, "Installing", p.version, "package", spec)
 	// --no-config: a uv.toml or pyproject.toml around must not change the
 	// index the package comes from. --relocatable: the environment is renamed
 	// from staging into place, and its scripts find Python next to themselves.

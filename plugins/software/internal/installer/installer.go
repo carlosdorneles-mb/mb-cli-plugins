@@ -37,6 +37,10 @@ type Service struct {
 	// LookPath finds a command in the PATH; nil means exec.LookPath.
 	LookPath func(string) (string, error)
 	Log      func(level, msg string, attrs ...string)
+	// Progress shows the current step of a software in place of a log line for
+	// each. done and total are bytes: both 0 for a step without a size, and
+	// total negative for a download of unknown size. Nil keeps the log lines.
+	Progress func(name, step string, done, total int64)
 }
 
 // Request asks for one software. An empty Version means the one
@@ -88,6 +92,34 @@ func (s *Service) log(level, msg string, attrs ...string) {
 	if s.Log != nil {
 		s.Log(level, msg, attrs...)
 	}
+}
+
+// strong is bold in the style mbkit log reads from a message.
+func strong(text string) string { return "**" + text + "**" }
+
+// step says what starts now. The log file has it either way.
+func (s *Service) step(name, verb, rest string, attrs ...string) {
+	level := "info"
+	if s.Progress != nil {
+		s.Progress(name, strings.ToLower(verb), 0, 0)
+		level = "debug"
+	}
+	s.log(level, verb+" "+strong(name)+" "+rest, attrs...)
+}
+
+func (s *Service) download(ctx context.Context, dir, name string, p plan) (fetch.File, error) {
+	client := s.HTTP
+	if client == nil {
+		client = fetch.NewClient()
+	}
+	s.step(name, "Downloading", p.version)
+	// The long URL stays off the screen, unless --verbose.
+	s.log("debug", "Download source", "url", p.art.URL)
+	var progress func(done, total int64)
+	if s.Progress != nil {
+		progress = func(done, total int64) { s.Progress(name, "downloading", done, total) }
+	}
+	return fetch.Fetch(ctx, client, dir, p.art.URL, p.art.SHA256, progress)
 }
 
 // Install installs req.Name at the requested version and links its
@@ -527,18 +559,16 @@ func (s *Service) stage(ctx context.Context, name string, p plan, optName string
 	defer wd.Close()
 	var file fetch.File
 	if p.ver.Source == "apt" {
-		s.log("info", "Downloading "+name+" "+p.version, "package", p.ver.Package)
+		s.step(name, "Downloading", p.version, "package", p.ver.Package)
 		file, err = s.aptDownload(ctx, wd.Path(), p)
 	} else {
-		client := s.HTTP
-		if client == nil {
-			client = fetch.NewClient()
-		}
-		s.log("info", "Downloading "+name+" "+p.version, "url", p.art.URL)
-		file, err = fetch.Fetch(ctx, client, wd.Path(), p.art.URL, p.art.SHA256)
+		file, err = s.download(ctx, wd.Path(), name, p)
 	}
 	if err != nil {
 		return "", fmt.Errorf("%s %s: %w", name, p.version, err)
+	}
+	if s.Progress != nil {
+		s.Progress(name, "installing", 0, 0)
 	}
 
 	staging, err := newStaging(optName)

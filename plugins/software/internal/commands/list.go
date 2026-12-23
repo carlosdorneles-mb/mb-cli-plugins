@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 	"sync"
 
@@ -61,8 +62,15 @@ func List(ctx context.Context, e Env, args []string) error {
 	all := e.Getenv("MB_FLAG_ALL") == "1"
 	kind := e.Getenv("MB_FLAG_KIND")
 	var listed []catalog.Software
-	for _, name := range sortedNames(e.Svc.Catalog) {
-		sw := e.Svc.Catalog[name]
+	names := maps.Clone(e.Svc.Catalog)
+	for name := range st.Records {
+		if _, ok := names[name]; !ok {
+			// It left the catalog, but it is still on the machine.
+			names[name] = catalog.Software{Name: name}
+		}
+	}
+	for _, name := range sortedNames(names) {
+		sw := names[name]
 		if kind != "" && sw.Kind != kind {
 			continue
 		}
@@ -138,7 +146,7 @@ func listText(shown []catalog.Software, states []state) (string, []listRow, erro
 	fmt.Fprintln(tw, "NAME\tKIND\tRECOMMENDED\tINSTALLED\tSTATUS")
 	for i, sw := range shown {
 		s := states[i]
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", sw.Name, sw.Kind, orDash(s.target), orDash(s.version), s.label(sw))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", sw.Name, orDash(sw.Kind), orDash(s.target), orDash(s.version), s.label(sw))
 		rows[i] = listRow{name: sw.Name, homepage: sw.Homepage, status: s.label(sw), color: s.color()}
 		if s.outside != "" {
 			rows[i].outside = orDash(s.version)

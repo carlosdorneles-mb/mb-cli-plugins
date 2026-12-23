@@ -23,7 +23,7 @@ func hashURL(ctx context.Context, client *http.Client, url string, out io.Writer
 		return err
 	}
 	defer func() { _ = dir.Close() }()
-	f, err := fetch.Fetch(ctx, client, dir.Path(), url, "")
+	f, err := fetch.Fetch(ctx, client, dir.Path(), url, "", nil)
 	if err != nil {
 		return err
 	}

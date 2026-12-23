@@ -107,7 +107,7 @@ type Software struct {
 }
 
 var (
-	nameRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	// pypiNameRe is the PyPI project name rule; it also keeps the name from
 	// reading as an option once it becomes a uv argument.
 	pypiNameRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$`)

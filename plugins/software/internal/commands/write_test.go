@@ -1,17 +1,21 @@
 package commands
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"software/internal/catalog"
+	"software/internal/installer"
 	"software/internal/mbkit"
 	"software/internal/store"
 )
@@ -120,7 +124,7 @@ func TestUpdateCmd_ReadsForceFlag(t *testing.T) {
 	if err := Update(ctx, f.withEnv(map[string]string{"MB_FLAG_FORCE": "0"}), nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.takeOut(); got != "skipped tool (pinned to 1.0)\n" {
+	if got := f.takeOut(); got != "skipped tool (pinned to 1.0)\n\n1 skipped\n" {
 		t.Fatalf("stdout = %q", got)
 	}
 
@@ -137,13 +141,13 @@ func TestUpdateCmd_ReadsForceFlag(t *testing.T) {
 	if err := Update(ctx, f.withEnv(nil), nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.takeOut(); got != "tool is already at 2.0\n" {
+	if got := f.takeOut(); got != "1 already up to date\n" {
 		t.Fatalf("stdout = %q", got)
 	}
 	if err := Update(ctx, f.withEnv(map[string]string{"MB_FLAG_FORCE": "1"}), nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.takeOut(); got != "reinstalled tool 2.0\n" {
+	if got := f.takeOut(); got != "reinstalled tool 2.0\n\n1 reinstalled\n" {
 		t.Fatalf("stdout = %q", got)
 	}
 }
@@ -175,11 +179,20 @@ func TestUpdateCmd_PrintsResultsBeforeFailing(t *testing.T) {
 	f.svc.Catalog["aaa"] = sw("aaa", "cli", "user", "2", map[string]catalog.Version{"2": {Source: "github",
 		Artifacts: map[catalog.Platform]catalog.Artifact{plat: {URL: "https://127.0.0.1:1/x", Format: "binary", Bin: []string{"aaa"}, SHA256: strings.Repeat("a", 64)}}}})
 
+	var logged []string
+	f.svc.Log = func(level, msg string, _ ...string) {
+		if level == "error" {
+			logged = append(logged, msg)
+		}
+	}
 	err := Update(ctx, f.withEnv(nil), nil)
-	if err == nil || !strings.Contains(err.Error(), "aaa") {
+	if len(logged) != 1 || !strings.HasPrefix(logged[0], "aaa ") {
+		t.Fatalf("logged = %q", logged)
+	}
+	if !errors.As(err, new(Reported)) {
 		t.Fatalf("err = %v", err)
 	}
-	if got := f.takeOut(); got != "skipped tool (pinned to 1.0)\n" {
+	if got := f.takeOut(); got != "skipped tool (pinned to 1.0)\n\n1 failed, 1 skipped\n" {
 		t.Fatalf("stdout = %q", got)
 	}
 }
@@ -217,7 +230,7 @@ func TestRemoveCmd_BrewPreexisting_SaysForgot(t *testing.T) {
 	if err := Remove(context.Background(), f.env(), []string{"tool"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.takeOut(); got != "forgot tool (formula left in place)\n" {
+	if got := f.takeOut(); got != "tool is no longer managed by mb, formula left in place\n" {
 		t.Fatalf("stdout = %q", got)
 	}
 	if len(f.runner.calls) != 0 {
@@ -307,5 +320,50 @@ func TestInstall_SystemPackageIsNotASecondCopy(t *testing.T) {
 		if err := confirmSecondCopy(context.Background(), e, "tool", ""); asked != asks || asks != (err != nil) {
 			t.Errorf("%q: asked = %v, err = %v", out, asked, err)
 		}
+	}
+}
+
+func TestPrintResult_ColorOnlyAddsStyle(t *testing.T) {
+	t.Parallel()
+	styles := regexp.MustCompile("\x1b\\[[0-9]+m|✔ ")
+	for _, r := range []installer.Result{
+		{Name: "tool", Version: "2", Changed: true},
+		{Name: "tool", Version: "2", From: "1", Changed: true, Reason: "unpinned"},
+		{Name: "tool", Version: "2", From: "2", Changed: true},
+		{Name: "tool", Version: "2"},
+		{Name: "tool", Version: "1", Skipped: true, Reason: "pinned to 1"},
+	} {
+		var plain, colored bytes.Buffer
+		printResult(Env{Out: &plain}, r)
+		printResult(Env{Out: &colored, Color: true}, r)
+		if got := styles.ReplaceAllString(colored.String(), ""); got != plain.String() || colored.String() == got {
+			t.Errorf("plain = %q, colored = %q", plain.String(), colored.String())
+		}
+		if strings.Contains(colored.String(), "✔") != r.Changed {
+			t.Errorf("mark in %q, changed = %v", colored.String(), r.Changed)
+		}
+	}
+}
+
+func TestTally_AlignsRowsAndCounts(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	ta := tally{e: Env{Out: &out, Color: true, Svc: &installer.Service{}, Getenv: func(string) string { return "" }}, width: 5, seen: map[string]outcome{}}
+	for _, r := range []installer.Result{
+		{Name: "jq", Version: "2", From: "1", Changed: true},
+		{Name: "tools", Version: "2", From: "2", Changed: true},
+		{Name: "uv", Version: "1", Skipped: true, Reason: "pinned to 1"},
+		{Name: "vim", Version: "3"},
+		{Name: "jq", Version: "2"}, // a companion that comes up again
+	} {
+		ta.add(r.Name, r, nil)
+	}
+	ta.add("vim", installer.Result{}, errors.New("vim: no"))
+	ta.add("vim", installer.Result{}, mbkit.ErrCanceled)
+	got := regexp.MustCompile("\x1b\\[[0-9]+m").ReplaceAllString(out.String()+ta.summary(), "")
+	want := "✔ jq     1 -> 2\n✔ tools  2 (reinstalled)\n- uv     skipped, pinned to 1\n" +
+		"1 updated, 1 reinstalled, 1 failed, 1 skipped, 1 already up to date"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

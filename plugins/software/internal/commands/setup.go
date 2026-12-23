@@ -54,10 +54,10 @@ func askSetup(ctx context.Context, e Env, name, version, operation string, silen
 			steps []catalog.Step
 		}{{"before", s.before}, {"after", s.after}} {
 			for _, step := range part.steps {
-				fmt.Fprintf(&b, "  %s %s: %s\n    %s\n", part.when, operation, commandLine(step.Run), step.Description)
+				fmt.Fprintf(&b, "  %s %s: %s\n    %s\n", part.when, operation, commandLine(step.Run), paint(e.ErrColor, ansiDim, step.Description))
 			}
 		}
-		fmt.Fprintf(e.Err, "\n%s has setup commands:\n%s", name, b.String())
+		fmt.Fprintf(e.Err, "\n%s has setup commands:\n%s", paint(e.ErrColor, ansiBold, name), b.String())
 		err = e.Confirm(ctx, "Run them too?")
 	}
 	none := setup{name: name}

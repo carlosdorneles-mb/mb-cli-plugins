@@ -290,76 +290,6 @@ func TestInfo_RejectsPathLikeName(t *testing.T) {
 	}
 }
 
-func TestInstalled_WarnsRevoked(t *testing.T) {
-	t.Parallel()
-	bad := ver(plat)
-	bad.Revoked = true
-	cat := map[string]catalog.Software{
-		"tool": sw("tool", "cli", "user", "2.0", map[string]catalog.Version{"1.0": bad, "2.0": ver(plat)}),
-	}
-	f := newFixture(t, cat,
-		store.Record{Name: "tool", Version: "1.0", Scope: "user", Source: "github"},
-		store.Record{Name: "gone", Version: "3", Scope: "user", Source: "url"})
-	if err := Installed(context.Background(), f.env(), nil); err != nil {
-		t.Fatal(err)
-	}
-	rows := rowsByName(f.out.String())
-	if !strings.Contains(strings.Join(rows["tool"], " "), "revoked") {
-		t.Errorf("tool row = %v, want revoked", rows["tool"])
-	}
-	if !strings.Contains(strings.Join(rows["gone"], " "), "not in catalog") {
-		t.Errorf("gone row = %v, want not in catalog", rows["gone"])
-	}
-}
-
-func TestInstalled_WarnsVersionNotInCatalog(t *testing.T) {
-	t.Parallel()
-	cat := map[string]catalog.Software{
-		"tool": sw("tool", "cli", "user", "2.0", map[string]catalog.Version{"2.0": ver(plat)}),
-	}
-	f := newFixture(t, cat,
-		store.Record{Name: "tool", Version: "1.0", Scope: "user", Source: "github", Pinned: true})
-	if err := Installed(context.Background(), f.env(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(rowsByName(f.out.String())["tool"], " "); !strings.HasSuffix(got, "pinned, version not in catalog") {
-		t.Errorf("row = %q", got)
-	}
-}
-
-func TestInstalled_ShowsPinned(t *testing.T) {
-	t.Parallel()
-	cat := map[string]catalog.Software{
-		"tool": sw("tool", "cli", "user", "2.0", map[string]catalog.Version{"1.0": ver(plat), "2.0": ver(plat)}),
-	}
-	f := newFixture(t, cat, store.Record{Name: "tool", Version: "1.0", Scope: "user", Source: "github", Pinned: true})
-	if err := Installed(context.Background(), f.env(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := rowsByName(f.out.String())["tool"]; !reflect.DeepEqual(got, []string{"tool", "1.0", "user", "github", "pinned"}) {
-		t.Errorf("row = %v", got)
-	}
-	// A pinned record behind the recommendation is not "update available".
-	f2 := newFixture(t, cat, store.Record{Name: "tool", Version: "1.0", Pinned: true})
-	if err := List(context.Background(), f2.env(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(f2.out.String(), "update available") {
-		t.Errorf("pinned shows update available:\n%s", f2.out.String())
-	}
-}
-
-func TestInstalled_Empty(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t, map[string]catalog.Software{})
-	if err := Installed(context.Background(), f.env(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.out.String(); got != "No software installed.\n" {
-		t.Fatalf("stdout = %q", got)
-	}
-}
-
 func TestComplete_SoftwareNames(t *testing.T) {
 	t.Parallel()
 	cat := map[string]catalog.Software{"b": {}, "a": {}, "c": {}}
@@ -407,7 +337,7 @@ func TestList_SudoOnlyWhenARowNeedsChange(t *testing.T) {
 		want string
 	}{
 		{"installed and current", &store.Record{Name: "pkg", Version: "2"}, "ok"},
-		{"pinned behind", &store.Record{Name: "pkg", Version: "1", Pinned: true}, "ok"},
+		{"pinned behind", &store.Record{Name: "pkg", Version: "1", Pinned: true}, "ok, pinned"},
 		{"not installed", nil, "needs sudo"},
 		{"outdated and unpinned", &store.Record{Name: "pkg", Version: "1"}, "update available, needs sudo"},
 	}
@@ -436,8 +366,8 @@ func TestList_InstalledVersionWithdrawn(t *testing.T) {
 		want     string
 	}{
 		{"removed", removed, false, "update available"},
-		{"removed and pinned", removed, true, "pinned, not in catalog"},
-		{"revoked and pinned", revoked, true, "update available"},
+		{"removed and pinned", removed, true, "version not in catalog, pinned"},
+		{"revoked and pinned", revoked, true, "update available, revoked"},
 	}
 	for _, c := range cases {
 		cat := map[string]catalog.Software{"tool": sw("tool", "cli", "user", "2", c.versions)}
@@ -509,5 +439,20 @@ func TestListAndInfo_ScopeOfThisPlatform(t *testing.T) {
 		if got := f.out.String(); !strings.Contains(got, c.wantRow) {
 			t.Errorf("system on %s: want %q in:\n%s", c.system, c.wantRow, got)
 		}
+	}
+}
+
+func TestList_KeepsInstalledThatLeftTheCatalog(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, map[string]catalog.Software{"tool": sw("tool", "cli", "user", "1", map[string]catalog.Version{"1": ver(plat)})},
+		store.Record{Name: "gone", Version: "3", Scope: "user", Source: "url"})
+	for flag, want := range map[string]bool{"MB_FLAG_NONE=1": true, "MB_FLAG_INSTALLED=1": true, "MB_FLAG_MISSING=1": false, "MB_FLAG_OUTDATED=1": false, "MB_FLAG_KIND=cli": false} {
+		out, err := listWith(t, f, flag)
+		if err != nil || (strings.Join(rowsByName(out)["gone"], " ") == "gone - - 3 not in catalog") != want {
+			t.Errorf("%s: %v\n%s", flag, err, out)
+		}
+	}
+	if err := Info(context.Background(), f.env(), []string{"gone"}); err == nil || !strings.HasSuffix(err.Error(), "run: mb software remove gone") {
+		t.Errorf("info err = %v", err)
 	}
 }

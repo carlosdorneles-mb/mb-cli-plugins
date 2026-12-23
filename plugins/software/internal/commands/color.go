@@ -23,6 +23,16 @@ func ColorEnabled(getenv func(string) string, w io.Writer) bool {
 	if getenv("NO_COLOR") != "" || getenv("TERM") == "dumb" {
 		return false
 	}
+	return isTerminal(w)
+}
+
+// LiveEnabled reports whether w can redraw a line. --verbose prints each step
+// instead, and --quiet nothing.
+func LiveEnabled(getenv func(string) string, w io.Writer) bool {
+	return getenv("TERM") != "dumb" && getenv("MB_VERBOSE") != "1" && getenv("MB_QUIET") != "1" && isTerminal(w)
+}
+
+func isTerminal(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	if !ok {
 		return false

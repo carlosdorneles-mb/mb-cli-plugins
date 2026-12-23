@@ -106,8 +106,9 @@ func withRedirectPolicy(c *http.Client) *http.Client {
 
 // Fetch downloads rawURL into dir and returns the file with its sha256. An
 // empty wantSHA256 only computes the hash. On any error the partial file is
-// removed.
-func Fetch(ctx context.Context, client *http.Client, dir, rawURL, wantSHA256 string) (File, error) {
+// removed. progress, which may be nil, gets the bytes so far and the total, -1
+// when the server does not tell it.
+func Fetch(ctx context.Context, client *http.Client, dir, rawURL, wantSHA256 string, progress func(done, total int64)) (File, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return File{}, fmt.Errorf("invalid URL: %w", err)
@@ -145,7 +146,11 @@ func Fetch(ctx context.Context, client *http.Client, dir, rawURL, wantSHA256 str
 	}
 
 	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(out, h), resp.Body); err != nil {
+	to := []io.Writer{out, h}
+	if progress != nil {
+		to = append(to, &counter{total: resp.ContentLength, report: progress})
+	}
+	if _, err := io.Copy(io.MultiWriter(to...), resp.Body); err != nil {
 		return fail(fmt.Errorf("download %s: %w", u.Redacted(), err))
 	}
 	if err := ctx.Err(); err != nil {
@@ -160,6 +165,17 @@ func Fetch(ctx context.Context, client *http.Client, dir, rawURL, wantSHA256 str
 		return File{}, fmt.Errorf("write %s: %w", dest, err)
 	}
 	return File{Path: dest, SHA256: got}, nil
+}
+
+type counter struct {
+	done, total int64
+	report      func(done, total int64)
+}
+
+func (c *counter) Write(p []byte) (int, error) {
+	c.done += int64(len(p))
+	c.report(c.done, c.total)
+	return len(p), nil
 }
 
 // fileName derives a safe single-component name from the URL path. The name is

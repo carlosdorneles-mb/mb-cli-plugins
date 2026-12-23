@@ -37,8 +37,8 @@ func TestInfo_StatusInstalledAndNextStep(t *testing.T) {
 		{"current", both, &store.Record{Name: "tool", Version: "2"}, []string{"Status:       ok\n", "Installed:    2\n", "recommended, installed\n"}, ""},
 		{"outdated", both, &store.Record{Name: "tool", Version: "1"}, []string{"Status:       update available\n"}, "Update:       mb software update tool\n"},
 		{"ahead", map[string]catalog.Version{"2": ver(plat), "3": ver(plat)}, &store.Record{Name: "tool", Version: "3"}, []string{"Status:       downgrade available\n"}, "Downgrade:    mb software update tool\n"},
-		{"pinned", both, &store.Record{Name: "tool", Version: "1", Pinned: true}, []string{"Status:       ok\n", "Installed:    1 (pinned)\n"}, ""},
-		{"pinned and gone", both, &store.Record{Name: "tool", Version: "0", Pinned: true}, []string{"Status:       pinned, not in catalog\n"}, "Update:       mb software update --force tool\n"},
+		{"pinned", both, &store.Record{Name: "tool", Version: "1", Pinned: true}, []string{"Status:       ok, pinned\n", "Installed:    1\n"}, ""},
+		{"pinned and gone", both, &store.Record{Name: "tool", Version: "0", Pinned: true}, []string{"Status:       version not in catalog, pinned\n"}, "Update:       mb software update --force tool\n"},
 		{"unavailable", map[string]catalog.Version{"2": ver("darwin/arm64")}, nil, []string{"Status:       unavailable\n"}, ""},
 	} {
 		var recs []store.Record

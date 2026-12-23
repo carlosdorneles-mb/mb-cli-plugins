@@ -151,12 +151,7 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 		return res, err
 	}
 	defer wd.Close()
-	client := s.HTTP
-	if client == nil {
-		client = fetch.NewClient()
-	}
-	s.log("info", "Downloading "+name+" "+p.version, "url", p.art.URL)
-	file, err := fetch.Fetch(ctx, client, wd.Path(), p.art.URL, p.art.SHA256)
+	file, err := s.download(ctx, wd.Path(), name, p)
 	if err != nil {
 		return res, fmt.Errorf("%s %s: %w", name, p.version, err)
 	}
@@ -231,7 +226,7 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 	if err := ctx.Err(); err != nil {
 		return res, err
 	}
-	s.log("info", "Installing "+name+" "+p.version+" with sudo")
+	s.step(name, "Installing", p.version+" with sudo")
 	if _, err := s.Runner.Run(context.WithoutCancel(ctx), install); err != nil {
 		return res, fmt.Errorf("%s %s: %s: %w", name, p.version, strings.Join(install.Args[1:3], " "), err)
 	}
@@ -321,6 +316,7 @@ func (s *Service) removeSystem(ctx context.Context, name string, rec store.Recor
 	// dpkg -r, not apt-get remove -y: apt would also remove, as root and
 	// without asking, every package that depends on this one. dpkg refuses
 	// instead, so only the package the person named can go.
+	s.step(name, "Removing", rec.Version+" with sudo")
 	if _, err := s.Runner.Run(context.WithoutCancel(ctx), sudoCmd("dpkg", "-r", rec.Package)); err != nil {
 		return fmt.Errorf("%s: dpkg -r %s: %w (dpkg refuses while another package depends on it)", name, rec.Package, err)
 	}
