@@ -70,8 +70,8 @@ type plan struct {
 	verifyRel string
 	// app is the .app name (no suffix) of a dmg, "" for the other formats.
 	app string
-	// init is the script, relative to the version folder, that a kind shell
-	// software is loaded from; "" for the other kinds.
+	// init is the script, relative to the version folder, that the
+	// shell loads the software from; "" for one with executables.
 	init string
 	// system marks scope system: a deb or pkg installed with sudo.
 	system bool
@@ -281,7 +281,7 @@ func (s *Service) plan(req Request) (plan, error) {
 		return plan{}, fmt.Errorf("%s: format %s is not supported yet", req.Name, art.Format)
 	}
 	pl, err := finishPlan(req.Name, version, ver, art)
-	if err != nil || sw.Kind != "shell" {
+	if err != nil || !sw.Shell() {
 		return pl, err
 	}
 	if art.Init == "" || !fs.ValidPath(art.Init) || strings.ContainsAny(art.Init, "\\\x00") {

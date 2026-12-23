@@ -44,6 +44,7 @@ Exemplo com o `jq`, de `1.8.2` para uma versão `X.Y.Z`:
    |---|---|
    | `nvm` | `init` (`nvm-<versão>/nvm.sh`) |
    | `pyenv` | `bin` (`pyenv-<versão>/bin/pyenv`) |
+   | `jetbrains-toolbox` | `bin` (`jetbrains-toolbox-<versão>/bin/jetbrains-toolbox`; no arm64, `<versão>-arm64`) |
    | `vscode` | o commit na `url` e, no `.deb`, o número depois da versão |
    | `docker-desktop` | o número do build na `url`, em todas as plataformas |
    | `poetry` | só a versão: `source: uv` não tem `url` nem `sha256` |
@@ -66,7 +67,7 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
    | App: `.deb` no Linux e `.dmg` no macOS | `dbeaver.yaml` |
    | App: `.zip` com `.app` no macOS | `vscode.yaml` |
    | `.deb` instalado para todos, com `sudo` | `claude-desktop.yaml` |
-   | Script carregado pelo shell | `nvm.yaml` |
+   | Script carregado pelo shell (campo `init`) | `nvm.yaml` |
    | Ferramenta Python do PyPI | `poetry.yaml` |
 
 3. Salve como `<software>.yaml`. O nome do arquivo e o campo `name` são iguais: letras minúsculas, números e hífen, começando por letra.
@@ -124,6 +125,7 @@ O `make catalog-hash` diz o hash do que **você** baixou. A conferência só val
 | `claude-code` | `<versão>/manifest.json`, na mesma pasta base da `url` |
 | `claude-desktop` | [`Packages` do repositório apt](https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages); para arm64, troque `binary-amd64` por `binary-arm64` |
 | `docker-desktop` | `checksums.txt`, na mesma pasta de cada `url` |
+| `jetbrains-toolbox` | a própria `url` com `.sha256` no fim; a versão atual está em `https://data.services.jetbrains.com/products/releases?code=TBA&latest=true&type=release`, campo `build` |
 | `vscode` | `https://update.code.visualstudio.com/api/versions/<versão>/<plataforma>/stable`, campo `sha256hash`; a resposta também traz a `url` a usar. Plataformas: `linux-deb-x64`, `linux-deb-arm64`, `darwin`, `darwin-arm64` |
 
 ```sh

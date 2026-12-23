@@ -4,7 +4,7 @@ Instala e atualiza os softwares aprovados pela empresa, no Ubuntu e no macOS. É
 
 Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `https` fixado no catálogo, confere o `sha256` e instala na pasta da própria pessoa, sem `sudo`. Só um software, ou um artefato dele, declarado com `scope: system` pede administrador.
 
-> O catálogo inicial (`bruno`, `claude-code`, `claude-desktop`, `dbeaver`, `docker-desktop`, `goenv`, `jq`, `mockoon`, `nvm`, `poetry`, `postman`, `pyenv`, `uv`, `vscode`) é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
+> O catálogo inicial (`bruno`, `claude-code`, `claude-desktop`, `dbeaver`, `docker-desktop`, `goenv`, `jetbrains-toolbox`, `jq`, `mockoon`, `nvm`, `poetry`, `postman`, `pyenv`, `uv`, `vscode`) é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
 
 ## Uso
 
@@ -47,7 +47,7 @@ O `mb software list` aceita estas flags:
 | Flag | O que faz |
 |---|---|
 | `--all` | Inclui os softwares sem versão para esta máquina (`unavailable`). |
-| `--kind` | Mostra só um tipo: `cli`, `app` ou `shell`. Sem o valor (`--kind`), o `mb` pergunta qual, em terminal. Um `mb` mais antigo, sem essa pergunta, responde com erro de uso (`2`). |
+| `--kind` | Mostra só um tipo: `cli` ou `app`. Sem o valor (`--kind`), o `mb` pergunta qual, em terminal. Um `mb` mais antigo, sem essa pergunta, responde com erro de uso (`2`). |
 | `--installed` | Mostra só o que está na máquina, instalado pelo plugin ou por fora. |
 | `--missing` | Mostra só o que falta. |
 | `--outdated` | Mostra só os instalados mais antigos que a recomendada, pelo plugin ou por fora. Versão fixada não entra. |
@@ -118,7 +118,7 @@ Tudo na pasta da pessoa, sem `sudo`:
 | Comandos (links) | `~/.local/bin/<comando>` |
 | Apps do macOS (`.dmg`, ou `.zip` com `app`) | `~/Applications/<App>.app` |
 | Atalhos de app Linux (`.desktop`) | `~/.local/share/applications/<software>-<arquivo>.desktop` |
-| Carga dos softwares `kind: shell` | `shell/<software>.sh` e `init.sh` na pasta de dados do plugin (`MB_PLUGIN_DATA`) |
+| Carga dos softwares com `init` | `shell/<software>.sh` e `init.sh` na pasta de dados do plugin (`MB_PLUGIN_DATA`) |
 | Estado (o que foi instalado, versão, fixada ou não) | `state.json` na pasta de dados do plugin (`MB_PLUGIN_DATA`) |
 
 - Garanta que `~/.local/bin` está no `PATH`.
@@ -167,7 +167,7 @@ Um arquivo `catalog/<software>.yaml` por software. Campo desconhecido é erro.
 name: jq                         # igual ao nome do arquivo; minúsculas, números e hífen
 description: Command-line JSON processor
 homepage: https://jqlang.org     # opcional: site oficial, em https
-kind: cli                        # cli, app ou shell
+kind: cli                        # cli ou app
 scope: user                      # user (padrão) ou system; um artefato pode trocar o seu
 recommended: 1.8.2               # versão que install e update usam; existe e não é revoked; um artefato pode trocar a da sua plataforma
 versions:
@@ -200,15 +200,14 @@ versions:
 | `source: apt` | Exige `package`. Para `kind: cli`, exige `bin` na versão. Não leva `artifacts`. |
 | `source: brew` | Exige `formula`. Não linka nada: o brew é dono dos arquivos. |
 | `source: uv` | Exige `package` (nome do projeto no PyPI) e `bin` na versão, cada um só o nome do comando. Não leva `sha256` nem `artifacts`; só `kind: cli` e escopo `user`. O plugin roda `uv venv --managed-python --relocatable` e `uv pip install <package>==<versão>` (os dois com `--no-config`) numa pasta da versão. Precisa do `uv` no `PATH`. |
-| `kind: shell` | Para ferramenta que é função de shell, sem binário (o `nvm`). Exige `source: github` ou `url`, escopo `user`, `format: tar.gz` ou `zip` e `init` em cada artefato. |
-| `init` | Só em `kind: shell`: o caminho, dentro do pacote, do script que o shell carrega (`nvm-0.42.0/nvm.sh`). |
-| `env` | Só em `kind: shell`, na versão: variáveis definidas antes do `init`, se a pessoa ainda não as definiu. Valor é um caminho simples, que pode começar com `~/` (`NVM_DIR: ~/.nvm`). |
-| `env_links` | Só em `kind: shell`, no artefato: arquivos do pacote que a ferramenta procura na pasta de uma variável de `env` (`NVM_DIR: [nvm-0.42.0/nvm-exec, nvm-0.42.0/nvm.sh]`). Os links são criados quando o shell carrega; arquivo ou link da própria pessoa não é tocado. |
+| `init` | Para ferramenta que é função de shell, sem binário (o `nvm`): o caminho, dentro do pacote, do script que o shell carrega (`nvm-0.42.0/nvm.sh`). Se um artefato tem, todos os artefatos de todas as versões do software também precisam ter. Exige `kind: cli`, `source: github` ou `url`, escopo `user` e `format: tar.gz` ou `zip`. |
+| `env` | Só com `init`, na versão: variáveis definidas antes do `init`, se a pessoa ainda não as definiu. Valor é um caminho simples, que pode começar com `~/` (`NVM_DIR: ~/.nvm`). |
+| `env_links` | Só com `init`, no artefato: arquivos do pacote que a ferramenta procura na pasta de uma variável de `env` (`NVM_DIR: [nvm-0.42.0/nvm-exec, nvm-0.42.0/nvm.sh]`). Os links são criados quando o shell carrega; arquivo ou link da própria pessoa não é tocado. |
 | `bin` | Caminhos relativos dentro do pacote (sem `/` no início, sem `..`, sem `\`); cada um vira um link com o nome-base, que não pode se repetir. Em `format: binary` é exatamente um e o arquivo é salvo com esse nome. Em `apt`, fica na versão; nas demais fontes, no artefato. Não vale para `dmg` nem para `zip` com `app`. |
 | `app` | O nome do `.app` sem a extensão. Obrigatório para `kind: app` com `format: dmg`. Num `format: zip` (só `darwin/*`), faz o plugin mover `<app>.app`, da raiz do zip, para `~/Applications`; aí o artefato não leva `bin`. Não vale para os outros formatos. |
 | `scope` | `user` (padrão) ou `system`, no software. Num artefato, vale só para aquela plataforma e vence o do software. `system` só aceita `format: deb` ou `pkg`. |
 | `homepage` | Opcional: o site oficial, em `https`. Aparece no `info` e vira o link do nome no `list`. |
-| `version_command` | Opcional: o comando e os argumentos que mostram a versão de uma cópia instalada por fora (`[code, --version]`). Só para software sem `verify.type: command`, que já serve para isso. O comando tem de responder sem abrir janela. Em `kind: shell`, o plugin carrega o script num `bash` separado e chama a função ali (`[nvm, --version]`). |
+| `version_command` | Opcional: o comando e os argumentos que mostram a versão de uma cópia instalada por fora (`[code, --version]`). Só para software sem `verify.type: command`, que já serve para isso. O comando tem de responder sem abrir janela. Com `init`, o plugin carrega o script num `bash` separado e chama a função ali (`[nvm, --version]`). |
 | `flatpak` | Opcional: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`). Serve só para reconhecer uma cópia instalada por ele; o plugin não instala por Flatpak. |
 | `recommended` | No software, a versão recomendada (obrigatório). Num artefato, `recommended: true` torna aquela versão a recomendada só naquela plataforma, no lugar da do software, mesmo sendo mais nova que ela. No máximo uma versão por plataforma, e não pode ser `revoked`. |
 | `format: pkg` | Só com `scope: system`. |
@@ -276,7 +275,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
 
 - **`bin` de `deb` e `apt`:** aponte para o arquivo real. Um link absoluto do pacote (por exemplo `usr/bin/code`, que aponta para `/usr/share/code/code`) é recusado.
 - **`apt`:** só oferece as versões que o repositório da máquina tem; `--version` de outra não instala. Versão com época do Debian (`1:2.3`) não é suportada.
-- **`installed outside mb`:** é um indício. O plugin procura no `PATH` o comando com o nome exato do `bin` (o `postman`, do Postman CLI, não conta como o app `Postman`), o `.app` em `/Applications` e `~/Applications`, a pasta do `kind: shell` (`~/.nvm`) e, no escopo `system` do Linux, o pacote do `dpkg` com o nome do software. Se não achar, procura o ID `flatpak` do catálogo no `flatpak list`. Cópia em outro lugar não é achada, e outro programa com o mesmo nome de comando conta como o software. A versão vem do `dpkg`, do `flatpak`, do `snap`, do `Info.plist` do `.app` ou, só nos softwares com `verify.type: command` ou `version_command` no catálogo, de rodar o comando que eles indicam, por até 2 segundos. Nos demais, fica `-`.
+- **`installed outside mb`:** é um indício. O plugin procura no `PATH` o comando com o nome exato do `bin` (o `postman`, do Postman CLI, não conta como o app `Postman`), o `.app` em `/Applications` e `~/Applications`, a pasta da ferramenta com `init` (`~/.nvm`) e, no escopo `system` do Linux, o pacote do `dpkg` com o nome do software. Se não achar, procura o ID `flatpak` do catálogo no `flatpak list`. Cópia em outro lugar não é achada, e outro programa com o mesmo nome de comando conta como o software. A versão vem do `dpkg`, do `flatpak`, do `snap`, do `Info.plist` do `.app` ou, só nos softwares com `verify.type: command` ou `version_command` no catálogo, de rodar o comando que eles indicam, por até 2 segundos. Nos demais, fica `-`.
 - **`brew`:** não instala versão arbitrária. O `update` só funciona quando a versão mais nova do brew é a do catálogo, e pode precisar de um `brew update` antes (o plugin roda o brew sem auto-update). Se o catálogo troca um software entre `brew` e download, o `install` e o `update` recusam e pedem `mb software remove <software>` antes, para nada da instalação antiga ficar para trás.
 - **`.pkg`:** o `remove` não desinstala. Ele recusa, com a mensagem de que a remoção é manual, e o registro fica.
 - **`.dmg` e `.zip` com `app`:** `~/.local/opt` e `~/Applications` no mesmo sistema de arquivos (veja acima).
@@ -286,7 +285,8 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
 - **`docker-desktop`:** é o Docker Desktop, com escopo `user` no macOS (`.dmg`) e `system` no Linux (`.deb`, só amd64). O `.deb` depende do `docker-ce-cli`: sem o [repositório apt da Docker](https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository) configurado, o `apt-get` recusa e nada muda.
 - **`claude-desktop`:** só Linux (beta), escopo `system`. O pacote registra o repositório apt da Anthropic, e daí em diante o `apt upgrade` também o atualiza. Se o sistema já tem uma versão mais nova que a do catálogo, o `update` a mantém; `--force` ou `--version` voltam para a do catálogo. No macOS o único download é um endereço sem versão, que não dá para fixar com `sha256`.
 - **`claude-code`:** o binário se atualiza sozinho e pode criar o próprio `~/.local/bin/claude`. Se esse link já existe e não é do plugin, a instalação para antes de baixar. Para o plugin controlar a versão, use `DISABLE_AUTOUPDATER=1`.
-- **`kind: shell`:** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info <software>` mostra, a linha a acrescentar uma vez: `[ -f '<dados>/init.sh' ] && . '<dados>/init.sh'`. A cada instalação, `shell/<software>.sh` passa a apontar para a versão nova, e só shells novos a carregam. Os dados da ferramenta ficam fora da pasta da versão (o `nvm` guarda as versões do Node em `~/.nvm`), então sobrevivem ao `update` e ao `remove`.
+- **`jetbrains-toolbox`:** o app se atualiza sozinho, e o `installed` continua mostrando a versão que o plugin instalou. Para o plugin controlar a versão, desligue a atualização automática nas configurações do app. No Linux, é o próprio app que cria o atalho no menu, na primeira vez que abre (rode `jetbrains-toolbox`). O `remove` não apaga esse atalho, nem as IDEs e os dados em `~/.local/share/JetBrains`.
+- **Software com `init` (`nvm`):** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info <software>` mostra, a linha a acrescentar uma vez: `[ -f '<dados>/init.sh' ] && . '<dados>/init.sh'`. A cada instalação, `shell/<software>.sh` passa a apontar para a versão nova, e só shells novos a carregam. Os dados da ferramenta ficam fora da pasta da versão (o `nvm` guarda as versões do Node em `~/.nvm`), então sobrevivem ao `update` e ao `remove`.
 - **`source: uv` (`poetry`):** sem o `uv` no `PATH`, a instalação para com a dica `mb software install uv`. O ambiente usa um Python que o `uv` gerencia (em `~/.local/share/uv/python`); se esse Python sair (`uv python uninstall`), o comando quebra, e `mb software update --force <software>` refaz o ambiente. As dependências do pacote são resolvidas na hora: duas instalações da mesma versão podem trazer dependências diferentes.
 - **`pyenv` e `goenv`:** o plugin instala o comando; os shims ainda pedem a linha de `init` no `~/.zshrc` ou `~/.bashrc` (veja a documentação de cada um).
 - **Apps Electron do `.deb` ou `.tar.gz` (`bruno`, `mockoon`, `vscode`, `postman`):** em escopo `user`, o `chrome-sandbox` não ganha `setuid`. Onde o kernel restringe user namespaces (Ubuntu 24.04 ou mais novo), o app pode não abrir.

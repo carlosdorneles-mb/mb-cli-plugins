@@ -21,7 +21,7 @@ func (f *fixture) addEnvLinks(version string) {
 		URL: f.serveFile(top+".tar.gz", route{body: body}), Format: "tar.gz", Init: top + "/tool.sh", SHA256: sum(body),
 		EnvLinks: map[string][]string{"TOOL_DIR": {top + "/helper"}},
 	}
-	f.sw.Kind, f.sw.Recommended = "shell", version
+	f.sw.Kind, f.sw.Recommended = "cli", version
 	f.sw.Versions[version] = catalog.Version{Source: "github", Env: map[string]string{"TOOL_DIR": "~/.tool"}, Artifacts: map[catalog.Platform]catalog.Artifact{testPlat: a}}
 	f.svc.Catalog["tool"] = f.sw
 }

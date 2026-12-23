@@ -28,7 +28,8 @@ func Current() Platform {
 
 // Artifact is one downloadable file for one platform. Bin holds the relative
 // paths of the executables to link; App is the .app name for dmg installs;
-// Init is the script a kind shell software is loaded from.
+// Init is the script the shell loads the software from, for a tool that is a
+// shell function and has no executable to link.
 type Artifact struct {
 	URL    string   `yaml:"url"`
 	SHA256 string   `yaml:"sha256"`
@@ -66,7 +67,7 @@ type Version struct {
 	// Bin lists the executables of an apt or uv package to link. Other
 	// sources declare theirs per artifact, and brew links nothing.
 	Bin []string `yaml:"bin"`
-	// Env holds the variables a kind shell software is loaded with.
+	// Env holds the variables set before the init script is loaded.
 	Env map[string]string `yaml:"env"`
 	// OS limits the version to some releases of a system: ubuntu: ">=24.04".
 	OS        map[string]string     `yaml:"os"`
@@ -168,8 +169,8 @@ func Validate(s Software) []error {
 	if !ValidName(s.Name) {
 		add("invalid name %q", s.Name)
 	}
-	if s.Kind != "cli" && s.Kind != "app" && s.Kind != "shell" {
-		add("kind must be cli, app or shell, got %q", s.Kind)
+	if s.Kind != "cli" && s.Kind != "app" {
+		add("kind must be cli or app, got %q", s.Kind)
 	}
 	if s.Homepage != "" && !validHomepage(s.Homepage) {
 		add("homepage %q must be an https address", s.Homepage)
@@ -279,8 +280,8 @@ func validateVersion(s Software, scope string, v Version) []error {
 		add("bin is only valid for source apt or uv; use artifacts[<platform>].bin")
 	}
 	checkOS(add, v.OS)
-	if len(v.Env) != 0 && s.Kind != "shell" {
-		add("env is only valid for kind shell")
+	if len(v.Env) != 0 && !s.Shell() {
+		add("env is only valid with init")
 	}
 	for _, k := range sortedKeys(v.Env) {
 		if !envKeyRe.MatchString(k) {
@@ -290,8 +291,8 @@ func validateVersion(s Software, scope string, v Version) []error {
 			add("env %s: value %q must be a plain path, optionally starting with ~/", k, val)
 		}
 	}
-	if s.Kind == "shell" && (!sourceNeedsArtifacts[v.Source] || scope != "user") {
-		add("kind shell requires source github or url and scope user")
+	if s.Shell() && (s.Kind != "cli" || !sourceNeedsArtifacts[v.Source] || scope != "user") {
+		add("init requires kind cli, source github or url, and scope user")
 	}
 
 	if v.Verify != nil {
@@ -355,12 +356,12 @@ func validateVersion(s Software, scope string, v Version) []error {
 			if a.App != "" && a.Format == "zip" && !strings.HasPrefix(p, "darwin/") {
 				add("artifact %s: zip with app is only valid on darwin", p)
 			}
-			if s.Kind == "shell" {
+			if s.Shell() {
 				if a.Init == "" || !validRelPath(a.Init) {
-					add("artifact %s: kind shell requires init, a path inside the package", p)
+					add("artifact %s: init is required, a path inside the package, once any artifact has it", p)
 				}
 				if !shellFormats[a.Format] {
-					add("artifact %s: kind shell requires format tar.gz or zip", p)
+					add("artifact %s: init requires format tar.gz or zip", p)
 				}
 				for k, files := range a.EnvLinks {
 					if _, ok := v.Env[k]; !ok {
@@ -370,8 +371,8 @@ func validateVersion(s Software, scope string, v Version) []error {
 						add("artifact %s: env_links %s: %s", p, k, e)
 					}
 				}
-			} else if a.Init != "" || len(a.EnvLinks) != 0 {
-				add("artifact %s: init and env_links are only valid for kind shell", p)
+			} else if len(a.EnvLinks) != 0 {
+				add("artifact %s: env_links is only valid with init", p)
 			}
 			if a.Scope != "" && !scopes[a.Scope] {
 				add("artifact %s: scope must be user or system, got %q", p, a.Scope)
@@ -462,6 +463,19 @@ func (s Software) ScopeFor(version string, p Platform) string {
 	// A source without artifacts yields the zero one, which overrides nothing.
 	a, _ := s.Versions[version].ArtifactFor(p)
 	return s.artifactScope(a)
+}
+
+// Shell reports whether the shell loads the software from an init script. It
+// holds for every version, so moving between them never leaves a script behind.
+func (s Software) Shell() bool {
+	for _, v := range s.Versions {
+		for _, a := range v.Artifacts {
+			if a.Init != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s Software) artifactScope(a Artifact) string {

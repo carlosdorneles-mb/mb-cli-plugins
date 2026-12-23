@@ -206,8 +206,8 @@ func TestList_Kind(t *testing.T) {
 	if err != nil || !strings.Contains(out, "editor") || strings.Contains(out, "tool") {
 		t.Errorf("out = %q, err = %v, want only editor", out, err)
 	}
-	out, err = listWith(t, f, "MB_FLAG_KIND=shell")
-	if err != nil || out != "No software of kind shell to show.\n" {
+	out, err = listWith(t, f, "MB_FLAG_KIND=app", "MB_FLAG_INSTALLED=1")
+	if err != nil || out != "No software of kind app to show.\n" {
 		t.Errorf("out = %q, err = %v", out, err)
 	}
 }

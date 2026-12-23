@@ -66,7 +66,7 @@ func Info(ctx context.Context, e Env, args []string) error {
 	field("Kind", sw.Kind)
 	field("Scope", sw.ScopeFor(target, host.Platform))
 	field("Source", orDash(sw.Versions[target].Source))
-	if sw.Kind == "shell" {
+	if sw.Shell() {
 		field("Shell setup", "add to ~/.zshrc or ~/.bashrc once: "+e.Svc.InitLine())
 	}
 	b.WriteString("\n" + versionTable(sw, host, target, rec.Version, e.Color))

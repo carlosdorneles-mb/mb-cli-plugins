@@ -12,7 +12,7 @@ import (
 	"software/internal/catalog"
 )
 
-// A kind shell software (nvm) is a script the shell sources, not a command to
+// A software with init (nvm) is a script the shell sources, not a command to
 // link. Each one gets Data/shell/<name>.sh, rewritten on every install to
 // point at the current version, and Data/init.sh sources them all, so the
 // person adds one line to the rc file once. The plugin never edits rc files.

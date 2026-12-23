@@ -497,7 +497,6 @@ func TestValidate_ShellAndUV(t *testing.T) {
 	t.Parallel()
 	shell := func(mut func(*Software)) Software {
 		s := goodSoftware()
-		s.Kind = "shell"
 		s.Versions["1.30.0"] = Version{Source: "github", Env: map[string]string{"NVM_DIR": "~/.nvm"}, Artifacts: map[Platform]Artifact{
 			"linux/amd64": {URL: "https://example.com/x.tar.gz", SHA256: testSHA, Format: "tar.gz", Init: "x/nvm.sh"},
 		}}
@@ -520,10 +519,15 @@ func TestValidate_ShellAndUV(t *testing.T) {
 		{"shell without init", shell(func(s *Software) {
 			a := s.Versions["1.30.0"].Artifacts["linux/amd64"]
 			a.Init = ""
-			s.Versions["1.30.0"].Artifacts["linux/amd64"] = a
-		}), "requires init"},
+			s.Versions["1.30.0"].Artifacts["linux/arm64"] = a
+		}), "linux/arm64: init is required"},
 		{"env value the shell would expand", shell(func(s *Software) { s.Versions["1.30.0"].Env["NVM_DIR"] = "$(id)" }), "plain path"},
-		{"env on kind cli", shell(func(s *Software) { s.Kind = "cli" }), "env is only valid for kind shell"},
+		{"shell on kind app", shell(func(s *Software) { s.Kind = "app" }), "init requires kind cli"},
+		{"env without init", shell(func(s *Software) {
+			a := s.Versions["1.30.0"].Artifacts["linux/amd64"]
+			a.Init = ""
+			s.Versions["1.30.0"].Artifacts["linux/amd64"] = a
+		}), "env is only valid with init"},
 		{"uv ok", uv(func(*Version) {}), ""},
 		{"uv with sha256", uv(func(v *Version) { v.SHA256 = testSHA }), "takes no sha256"},
 		{"uv bin with a path", uv(func(v *Version) { v.Bin = []string{"bin/poetry"} }), "plain command name"},

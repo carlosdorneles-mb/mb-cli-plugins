@@ -17,7 +17,7 @@ func (s *Service) appPath(p plan) string {
 }
 
 // intactExtras covers what a version folder alone cannot show: the app of a
-// dmg, the launcher entries of a deb and the script of a kind shell, any of
+// dmg, the launcher entries of a deb and the script the shell loads, any of
 // which can be deleted by hand. The state file would otherwise call the
 // install done.
 func intactExtras(p plan, rec store.Record) bool {

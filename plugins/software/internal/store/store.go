@@ -45,7 +45,7 @@ type Record struct {
 	Links   []string `json:"links,omitempty"`
 	Desktop []string `json:"desktop,omitempty"`
 	App     string   `json:"app,omitempty"`
-	// Init is the script under Data/shell that loads a kind shell software.
+	// Init is the script under Data/shell that loads the software.
 	Init string `json:"init,omitempty"`
 	// Package and Format are set for scope system only: Package is the apt
 	// name a later remove passes to dpkg, Format tells deb from pkg.

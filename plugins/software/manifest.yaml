@@ -15,7 +15,7 @@ commands:
         description: include software with no version for this machine
       - name: kind
         type: enum
-        values: [cli, app, shell]
+        values: [cli, app]
         description: show only one kind of software
       - name: installed
         type: bool

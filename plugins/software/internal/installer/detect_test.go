@@ -60,7 +60,7 @@ func TestFoundOutside(t *testing.T) {
 	const linux, mac = catalog.Platform("linux/amd64"), catalog.Platform("darwin/arm64")
 	entry := func(name, kind string, p catalog.Platform, a catalog.Artifact) catalog.Software {
 		v := catalog.Version{Source: "url", Artifacts: map[catalog.Platform]catalog.Artifact{p: a}}
-		if kind == "shell" {
+		if a.Init != "" {
 			v.Env = map[string]string{"NVM_DIR": "~/.nvm"}
 		}
 		return catalog.Software{Name: name, Kind: kind, Versions: map[string]catalog.Version{"1": v}}
@@ -73,7 +73,7 @@ func TestFoundOutside(t *testing.T) {
 	}
 	editor := entry("editor", "app", linux, catalog.Artifact{Format: "deb", Bin: []string{"x/jq"}})
 	editor.VersionCommand = []string{"jq", "--version"}
-	shell := entry("nvm", "shell", linux, catalog.Artifact{Format: "tar.gz", Init: "nvm-1/nvm.sh"})
+	shell := entry("nvm", "cli", linux, catalog.Artifact{Format: "tar.gz", Init: "nvm-1/nvm.sh"})
 	shell.VersionCommand = []string{"nvm", "--version"}
 	packed := entry("postman", "app", linux, catalog.Artifact{Bin: []string{"app/Postman"}})
 	packed.Flatpak = "com.getpostman.Postman"
@@ -98,7 +98,7 @@ func TestFoundOutside(t *testing.T) {
 		{"flatpak", linux, packed, Outside{"flatpak com.getpostman.Postman", "12.40.4"}},
 		{"no flatpak", linux, absent, Outside{}},
 		{"shell version", linux, shell, Outside{nvm, "0.41.0"}},
-		{"shell", linux, entry("nvm", "shell", linux, catalog.Artifact{Format: "tar.gz", Init: "nvm-1/nvm.sh"}), Outside{Where: nvm}},
+		{"shell", linux, entry("nvm", "cli", linux, catalog.Artifact{Format: "tar.gz", Init: "nvm-1/nvm.sh"}), Outside{Where: nvm}},
 	} {
 		s := &Service{
 			Platform: tt.plat, Runner: detectRunner{installed: "desk"},

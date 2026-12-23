@@ -11,13 +11,13 @@ import (
 	"software/internal/verify"
 )
 
-// addShell adds a kind shell version whose init script exports the version,
+// addShell adds a version whose init script exports the version,
 // loaded with TOOL_DIR under the home.
 func (f *fixture) addShell(version string) {
 	f.t.Helper()
 	body := tarGz(f.t, map[string]string{"tool-" + version + "/tool.sh": "TOOL_LOADED=" + version + "\n"})
 	a := catalog.Artifact{URL: f.serveFile("tool-"+version+".tar.gz", route{body: body}), Format: "tar.gz", Init: "tool-" + version + "/tool.sh", SHA256: sum(body)}
-	f.sw.Kind = "shell"
+	f.sw.Kind = "cli"
 	f.sw.Versions[version] = catalog.Version{Source: "github", Env: map[string]string{"TOOL_DIR": "~/.tool"}, Artifacts: map[catalog.Platform]catalog.Artifact{testPlat: a}}
 	f.svc.Catalog["tool"] = f.sw
 }

@@ -38,7 +38,7 @@ func (s *Service) foundNative(ctx context.Context, sw catalog.Software, version 
 	ver := sw.Versions[version]
 	art, _ := ver.ArtifactFor(s.CurrentPlatform())
 	switch {
-	case sw.Kind == "shell":
+	case sw.Shell():
 		// A shell function has no command in the PATH, only its own folder.
 		where, env := s.foundShell(ver, art, getenv)
 		return Outside{where, s.shellVersion(ctx, where, env, sw.VersionCommand)}
