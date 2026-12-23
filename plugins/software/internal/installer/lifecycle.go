@@ -37,6 +37,15 @@ func pinNote(prev store.Record, had bool, req Request) string {
 	return ""
 }
 
+// isCompanion keeps how the software first came in: an update of it is not the
+// person asking for it.
+func isCompanion(prev store.Record, had bool, req Request) bool {
+	if had {
+		return prev.Companion
+	}
+	return req.Companion
+}
+
 // systemRecordError refuses a user-scope install over a system one: the new
 // record would drop the package name, and the system package could then no
 // longer be removed through the plugin.
@@ -45,7 +54,8 @@ func systemRecordError(name string) error {
 }
 
 // Update moves installed software to the version recommended for this machine; name "" means
-// every installed one. One failure does not stop the others: the results so
+// every installed one. The companions of name that this plugin installed go
+// along, but force is only for name: a pinned companion stays pinned. One failure does not stop the others: the results so
 // far come back with the joined errors.
 func (s *Service) Update(ctx context.Context, name string, force bool) ([]Result, error) {
 	if name != "" && !catalog.ValidName(name) {
@@ -64,11 +74,16 @@ func (s *Service) Update(ctx context.Context, name string, force bool) ([]Result
 			return nil, fmt.Errorf("%s is not in the catalog", name)
 		}
 		names = []string{name}
+		for _, c := range s.Catalog[name].Companions {
+			if _, ok := st.Records[c]; ok {
+				names = append(names, c)
+			}
+		}
 	}
 	var results []Result
 	var errs []error
 	for _, n := range names {
-		res, err := s.updateOne(ctx, n, st.Records[n], force)
+		res, err := s.updateOne(ctx, n, st.Records[n], force && (name == "" || n == name))
 		if err != nil {
 			errs = append(errs, withName(n, err))
 			// Every later install would fail the same way.

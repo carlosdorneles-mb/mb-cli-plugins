@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -59,23 +60,45 @@ func Info(ctx context.Context, e Env, args []string) error {
 		field("Name", sw.Name)
 		field("Description", sw.Description)
 	}
-	field("Status", paint(e.Color, statusColor(status), status))
+	field("Status", paint(e.Color, current.color(), current.label(sw)))
 	field("Installed", have)
 	field("Recommended", orDash(target))
 	field("Homepage", homepage)
 	field("Kind", sw.Kind)
 	field("Scope", sw.ScopeFor(target, host.Platform))
 	field("Source", orDash(sw.Versions[target].Source))
+	if len(current.companions) > 0 {
+		field("Companions", companionList(current.companions))
+	}
+	if mains := companionTo(e, name); len(mains) > 0 {
+		field("Companion of", strings.Join(mains, ", "))
+	}
 	if sw.Shell() {
 		field("Shell setup", "add to ~/.zshrc or ~/.bashrc once: "+e.Svc.InitLine())
 	}
 	b.WriteString("\n" + versionTable(sw, host, target, rec.Version, e.Color))
-	if label, command := nextStep(name, status, rec, installed); command != "" {
+	label, command := nextStep(name, status, rec, installed)
+	if missing := current.missing(); command == "" && len(missing) > 0 {
+		label, command = "Install", "mb software install "+missing[0]
+	}
+	if command != "" {
 		b.WriteString("\n")
 		field(label, paint(e.Color, ansiBold, command))
 	}
 	_, err = io.WriteString(e.Out, b.String())
 	return err
+}
+
+func companionList(companions []companion) string {
+	var out []string
+	for _, c := range companions {
+		text := c.name
+		if v := cmp.Or(c.version, c.target); v != "" {
+			text += " " + v
+		}
+		out = append(out, text+" ("+c.status+")")
+	}
+	return strings.Join(out, ", ")
 }
 
 // nextStep is the command that moves the software forward, if there is one.

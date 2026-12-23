@@ -41,10 +41,12 @@ type Service struct {
 
 // Request asks for one software. An empty Version means the one
 // recommended for this machine;
-// Pin is recorded as is, Force reinstalls the same version.
+// Pin is recorded as is, Force reinstalls the same version. Companion says it
+// goes in along with another software; it counts on the first install only.
 type Request struct {
 	Name, Version string
 	Pin, Force    bool
+	Companion     bool
 }
 
 // Result says which version Install settled on and whether it changed disk.
@@ -195,6 +197,7 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 		Name: name, Version: p.version, Previous: previous, Scope: "user",
 		Source: p.ver.Source, Pinned: req.Pin, Links: links,
 		Desktop: desktop, App: app.path(), Init: ini.path,
+		Companion: isCompanion(prev, had, req),
 	}
 	// Saved while everything can still be taken back: files on disk without a
 	// record could be neither installed over nor removed.

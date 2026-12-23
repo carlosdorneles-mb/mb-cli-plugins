@@ -237,6 +237,7 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 	st.Records[name] = store.Record{
 		Name: name, Version: p.version, Previous: previous, Scope: "system",
 		Source: p.ver.Source, Pinned: req.Pin, Package: pkg, Format: p.art.Format,
+		Companion: isCompanion(prev, had, req),
 	}
 	if err := s.Layout.SaveState(st); err != nil {
 		return res, fmt.Errorf("%s %s IS installed on the system but was not recorded (save state: %w); "+

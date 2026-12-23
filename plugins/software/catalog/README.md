@@ -86,9 +86,10 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
 6. Para o `mb software list` reconhecer uma cópia instalada por fora e mostrar a versão dela, preencha o que couber:
    - `version_command`: o comando que mostra a versão sem abrir janela (`[code, --version]`). Dispensável com `verify.type: command`, que já serve para isso.
    - `flatpak`: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`), se ele é distribuído por lá.
-7. Gere e confira o `sha256` de cada plataforma, como em [Atualizar a versão](#atualizar-a-versão).
-8. Acrescente o nome à lista do início do [README do plugin](../README.md) e, se houver alguma restrição, a [Limites conhecidos](../README.md#limites-conhecidos).
-9. Siga [Validar e publicar](#validar-e-publicar).
+7. Se ele funciona junto com outro software do catálogo, liste o outro em `companions` (exemplo: `podman-desktop.yaml`). Se é só uma peça de outro e não faz sentido sozinho, marque `hidden: true`.
+8. Gere e confira o `sha256` de cada plataforma, como em [Atualizar a versão](#atualizar-a-versão).
+9. Acrescente o nome à lista do início do [README do plugin](../README.md) e, se houver alguma restrição, a [Limites conhecidos](../README.md#limites-conhecidos).
+10. Siga [Validar e publicar](#validar-e-publicar).
 
 Declare só as plataformas que têm download: `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`. Para um software só de Linux ou só de macOS, veja a seção abaixo.
 

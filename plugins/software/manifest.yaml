@@ -53,6 +53,9 @@ commands:
       - name: yes
         type: bool
         description: install without asking when there is a copy from outside mb
+      - name: with-companions
+        type: bool
+        description: also install the software this one works with
   - name: update
     short: Update one software or all the installed ones
     aliases: [up]
@@ -72,6 +75,10 @@ commands:
     args:
       - name: software
         complete: true
+    flags:
+      - name: with-companions
+        type: bool
+        description: also remove the software installed along with this one
   # The wrappers above exec these binaries. Listing them under <os>/<arch>
   # keys tells mb they are built by the CI, so they stay out of the version
   # rule and validate --release requires them in the tag.

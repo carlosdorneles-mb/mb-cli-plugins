@@ -84,7 +84,13 @@ type Software struct {
 	// software whose verify is not a command: [code, --version].
 	VersionCommand []string `yaml:"version_command"`
 	// Flatpak is the application ID, only to notice a copy installed by it.
-	Flatpak     string             `yaml:"flatpak"`
+	Flatpak string `yaml:"flatpak"`
+	// Companions names other catalog entries that this one works with, offered
+	// on install and followed by update and remove. They have none of their own.
+	Companions []string `yaml:"companions"`
+	// Hidden keeps it out of the lists until it is installed; every command
+	// still takes its name.
+	Hidden      bool               `yaml:"hidden"`
 	Kind        string             `yaml:"kind"`
 	Scope       string             `yaml:"scope"`
 	Recommended string             `yaml:"recommended"`
@@ -159,7 +165,38 @@ var (
 	shellFormats = map[string]bool{"tar.gz": true, "zip": true}
 )
 
-// Validate returns every problem found in s; an empty slice means valid.
+// ValidateAll returns every problem of the catalog, each entry on its own and
+// the companions between them.
+func ValidateAll(cat map[string]Software) []error {
+	names := make([]string, 0, len(cat))
+	for n := range cat {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var errs []error
+	for _, n := range names {
+		errs = append(errs, Validate(cat[n])...)
+		seen := map[string]bool{}
+		for _, c := range cat[n].Companions {
+			other, ok := cat[c]
+			switch {
+			case c == n:
+				errs = append(errs, fmt.Errorf("%s: a software cannot be its own companion", n))
+			case seen[c]:
+				errs = append(errs, fmt.Errorf("%s: companion %q is repeated", n, c))
+			case !ok:
+				errs = append(errs, fmt.Errorf("%s: companion %q is not in the catalog", n, c))
+			case len(other.Companions) != 0:
+				// One level only, so install and remove never walk a chain.
+				errs = append(errs, fmt.Errorf("%s: companion %q has companions of its own", n, c))
+			}
+			seen[c] = true
+		}
+	}
+	return errs
+}
+
+// Validate returns every problem found in s alone; an empty slice means valid.
 func Validate(s Software) []error {
 	var errs []error
 	add := func(format string, a ...any) {

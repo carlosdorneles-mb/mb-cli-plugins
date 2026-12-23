@@ -9,7 +9,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"syscall"
 
@@ -38,11 +37,7 @@ func newService(getenv func(string) string) (*installer.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	var problems []error
-	for _, name := range sortedKeys(cat) {
-		problems = append(problems, catalog.Validate(cat[name])...)
-	}
-	if err := errors.Join(problems...); err != nil {
+	if err := errors.Join(catalog.ValidateAll(cat)...); err != nil {
 		return nil, fmt.Errorf("invalid catalog: %w", err)
 	}
 	osName, osVersion := hostOS(runtime.GOOS, os.ReadFile, verify.ExecRunner{})
@@ -82,15 +77,6 @@ func hostOS(goos string, readFile func(string) ([]byte, error), r verify.Runner)
 		}
 	}
 	return name, version
-}
-
-func sortedKeys(m map[string]catalog.Software) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // registry maps each manifest command to its handler.

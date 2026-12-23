@@ -41,7 +41,7 @@ func pickFilter(getenv func(string) string) (listFilter, error) {
 }
 
 // List prints the catalog with each installed version and status. Software
-// with no download for this machine is left out unless it is installed or
+// with no download for this machine, or hidden, is left out unless it is installed or
 // --all (MB_FLAG_ALL) is given. --kind (MB_FLAG_KIND), --installed, --missing
 // and --outdated keep part of it, --json (MB_OUTPUT) prints it for scripts, and --filter
 // (MB_FLAG_FILTER) lets the person pick one to see its details.
@@ -82,6 +82,9 @@ func List(ctx context.Context, e Env, args []string) error {
 	var shown []catalog.Software
 	var kept []state
 	for i, s := range states {
+		if listed[i].Hidden && !all && s.by == "" {
+			continue
+		}
 		if filter.keep(s) {
 			shown, kept = append(shown, listed[i]), append(kept, s)
 		}
@@ -135,8 +138,8 @@ func listText(shown []catalog.Software, states []state) (string, []listRow, erro
 	fmt.Fprintln(tw, "NAME\tKIND\tRECOMMENDED\tINSTALLED\tSTATUS")
 	for i, sw := range shown {
 		s := states[i]
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", sw.Name, sw.Kind, orDash(s.target), orDash(s.version), s.status)
-		rows[i] = listRow{sw.Name, sw.Homepage, s.status, statusColor(s.status)}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", sw.Name, sw.Kind, orDash(s.target), orDash(s.version), s.label(sw))
+		rows[i] = listRow{sw.Name, sw.Homepage, s.label(sw), s.color()}
 	}
 	if err := tw.Flush(); err != nil {
 		return "", nil, err
@@ -157,7 +160,15 @@ type listItem struct {
 	Location    *string `json:"location"`
 	Pinned      bool    `json:"pinned"`
 	Outdated    bool    `json:"outdated"`
+	Hidden      bool    `json:"hidden"`
 	Status      string  `json:"status"`
+
+	Companions []listCompanion `json:"companions"`
+}
+
+type listCompanion struct {
+	Name      string `json:"name"`
+	Installed bool   `json:"installed"`
 }
 
 func listJSON(w io.Writer, shown []catalog.Software, states []state) error {
@@ -174,7 +185,11 @@ func listJSON(w io.Writer, shown []catalog.Software, states []state) error {
 		items[i] = listItem{
 			Name: sw.Name, Description: sw.Description, Kind: sw.Kind, Homepage: orNull(sw.Homepage),
 			Recommended: s.target, Version: orNull(s.version), InstalledBy: orNull(s.by),
-			Location: orNull(s.outside), Pinned: s.pinned, Outdated: s.outdated(), Status: s.status,
+			Location: orNull(s.outside), Pinned: s.pinned, Outdated: s.outdated(), Hidden: sw.Hidden, Status: s.label(sw),
+			Companions: make([]listCompanion, len(s.companions)),
+		}
+		for j, c := range s.companions {
+			items[i].Companions[j] = listCompanion{c.name, c.by != ""}
 		}
 	}
 	enc := json.NewEncoder(w)

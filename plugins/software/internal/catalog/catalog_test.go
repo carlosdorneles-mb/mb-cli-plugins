@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -383,10 +384,8 @@ func TestShippedCatalogIsValid(t *testing.T) {
 			t.Errorf("%s: name %q must equal the file name", f, s.Name)
 		}
 	}
-	for name, s := range cat {
-		for _, e := range Validate(s) {
-			t.Errorf("%s: %v", name, e)
-		}
+	for _, e := range ValidateAll(cat) {
+		t.Error(e)
 	}
 }
 
@@ -627,6 +626,25 @@ func TestValidate_Flatpak(t *testing.T) {
 		s.Flatpak = id
 		if got := !hasErr(Validate(s), "flatpak"); got != ok {
 			t.Errorf("flatpak %q valid = %v, want %v", id, got, ok)
+		}
+	}
+}
+
+func TestValidateAll_Companions(t *testing.T) {
+	t.Parallel()
+	for want, companions := range map[string][]string{
+		"its own companion":         {"a"},
+		"is repeated":               {"b", "b"},
+		"is not in the catalog":     {"gone"},
+		"has companions of its own": {"c"},
+	} {
+		cat := map[string]Software{
+			"a": {Name: "a", Companions: companions},
+			"b": {Name: "b"},
+			"c": {Name: "c", Companions: []string{"b"}},
+		}
+		if err := errors.Join(ValidateAll(cat)...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: err = %v, want %q", companions, err, want)
 		}
 	}
 }

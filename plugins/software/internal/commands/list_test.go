@@ -121,12 +121,12 @@ func TestList_JSONFields(t *testing.T) {
 	}
 	for name, want := range map[string]map[string]any{
 		"outside": {
-			"name": "outside", "description": "outside tool", "kind": "cli", "homepage": "https://example.com/?a=1&b=2",
+			"name": "outside", "hidden": false, "companions": []any{}, "description": "outside tool", "kind": "cli", "homepage": "https://example.com/?a=1&b=2",
 			"recommended": "2", "version": "1.5", "installed_by": "outside", "location": bin,
 			"pinned": false, "outdated": true, "status": "outdated, installed outside mb",
 		},
 		"missing": {
-			"name": "missing", "description": "missing tool", "kind": "cli", "homepage": nil,
+			"name": "missing", "hidden": false, "companions": []any{}, "description": "missing tool", "kind": "cli", "homepage": nil,
 			"recommended": "2", "version": nil, "installed_by": nil, "location": nil,
 			"pinned": false, "outdated": false, "status": "not installed",
 		},

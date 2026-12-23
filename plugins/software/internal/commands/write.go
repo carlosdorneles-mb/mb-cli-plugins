@@ -14,7 +14,8 @@ import (
 
 // Install installs one software. --version (MB_FLAG_VERSION) picks a version
 // and pins it. A copy from outside mb would stay next to the new one, so the
-// person confirms first, unless --yes (MB_FLAG_YES) is given.
+// person confirms first, unless --yes (MB_FLAG_YES) is given. Every question
+// comes before the first download, so leaving one installs nothing.
 func Install(ctx context.Context, e Env, args []string) error {
 	var options []string
 	if len(args) == 0 {
@@ -34,12 +35,16 @@ func Install(ctx context.Context, e Env, args []string) error {
 			return err
 		}
 	}
+	companions, err := companionsToInstall(ctx, e, name)
+	if err != nil {
+		return err
+	}
 	res, err := e.Svc.Install(ctx, installer.Request{Name: name, Version: version, Pin: version != ""})
 	if err != nil {
 		return err
 	}
 	printResult(e.Out, res)
-	return nil
+	return installCompanions(ctx, e, companions)
 }
 
 // confirmSecondCopy asks only when the install would really leave two copies.
@@ -95,10 +100,21 @@ func Update(ctx context.Context, e Env, args []string) error {
 	for _, r := range results {
 		printResult(e.Out, r)
 	}
-	if err == nil && name == "" && len(results) == 0 {
-		fmt.Fprintln(e.Out, "No software installed.")
+	if err != nil {
+		return err
 	}
-	return err
+	if name == "" {
+		if len(results) == 0 {
+			fmt.Fprintln(e.Out, "No software installed.")
+		}
+		return nil
+	}
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return err
+	}
+	warnAbsent(e, name, absentNames(companionsOf(ctx, e, st, e.Svc.Catalog[name])))
+	return nil
 }
 
 // Remove uninstalls one software. The manifest marks it destructive, so mb
@@ -112,14 +128,21 @@ func Remove(ctx context.Context, e Env, args []string) error {
 	if e.Svc.Log != nil {
 		e.Svc.Log("debug", "Removal confirmed", "yes", e.Getenv("MB_YES"))
 	}
-	res, err := e.Svc.Remove(ctx, name)
+	companions, err := companionsToRemove(ctx, e, name)
 	if err != nil {
 		return err
 	}
-	if res.Changed {
-		fmt.Fprintf(e.Out, "removed %s\n", res.Name)
-	} else {
-		fmt.Fprintf(e.Out, "forgot %s%s\n", res.Name, note(res.Reason))
+	// name goes first: if it stays, what it works with has to stay too.
+	for _, n := range append([]string{name}, companions...) {
+		res, err := e.Svc.Remove(ctx, n)
+		if err != nil {
+			return err
+		}
+		if res.Changed {
+			fmt.Fprintf(e.Out, "removed %s\n", res.Name)
+		} else {
+			fmt.Fprintf(e.Out, "forgot %s%s\n", res.Name, note(res.Reason))
+		}
 	}
 	return nil
 }

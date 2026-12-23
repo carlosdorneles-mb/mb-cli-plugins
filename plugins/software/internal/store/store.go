@@ -55,6 +55,9 @@ type Record struct {
 	// before this plugin recorded it, so remove must leave it in place.
 	Formula     string `json:"formula,omitempty"`
 	Preexisting bool   `json:"preexisting,omitempty"`
+	// Companion marks one that was installed along with another software, not
+	// asked for by name, so removing that other may offer to remove it too.
+	Companion bool `json:"companion,omitempty"`
 }
 
 // State is the content of the state file. The keys are lowercase; files

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -92,6 +93,34 @@ func releaseOf(v string) string {
 type state struct {
 	target, version, status, by, outside string
 	pinned                               bool
+	companions                           []companion
+}
+
+// label is the status as the person reads it. Only what this plugin installed
+// is said to miss a companion: the rest is not its to complete.
+func (s state) label(sw catalog.Software) string {
+	label := s.status
+	if missing := s.missing(); len(missing) > 0 {
+		label += ", missing " + strings.Join(missing, ", ")
+	}
+	if sw.Hidden && s.by == "" {
+		label += ", hidden"
+	}
+	return label
+}
+
+func (s state) missing() []string {
+	if s.by != "mb" {
+		return nil
+	}
+	return absentNames(s.companions)
+}
+
+func (s state) color() string {
+	if len(s.missing()) > 0 {
+		return ansiYellow
+	}
+	return statusColor(s.status)
 }
 
 // outdated leaves out a pinned version, which is behind on purpose, and a
@@ -101,6 +130,13 @@ func (s state) outdated() bool {
 }
 
 func currentState(ctx context.Context, e Env, st store.State, sw catalog.Software) state {
+	s := ownState(ctx, e, st, sw)
+	s.companions = companionsOf(ctx, e, st, sw)
+	return s
+}
+
+// ownState is currentState without the companions.
+func ownState(ctx context.Context, e Env, st store.State, sw catalog.Software) state {
 	rec, installed := st.Records[sw.Name]
 	target, runs := sw.RecommendedFor(e.Svc.CurrentHost())
 	s := state{target: target, version: rec.Version, status: "unavailable", pinned: rec.Pinned}
@@ -199,12 +235,17 @@ func InstalledState(_ context.Context, e Env, args []string, withCatalog bool) e
 }
 
 // Complete returns the candidates for the argument named target. Only the
-// software argument completes; anything else yields none.
+// software argument completes; anything else yields none. A hidden software
+// shows up once it is installed.
 func Complete(e Env, target string) []string {
 	if target != "software" {
 		return nil
 	}
-	return sortedNames(e.Svc.Catalog)
+	st, _ := e.Svc.Layout.LoadState() // the TAB never shows an error
+	return slices.DeleteFunc(sortedNames(e.Svc.Catalog), func(name string) bool {
+		_, installed := st.Records[name]
+		return e.Svc.Catalog[name].Hidden && !installed
+	})
 }
 
 // CompleteInstalled returns the installed names, for commands that only act

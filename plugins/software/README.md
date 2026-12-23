@@ -11,9 +11,9 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
     mb software list [--all] [--kind <tipo>] [--installed | --missing | --outdated] [--filter | --json]
     mb software info [software]
     mb software installed
-    mb software install [software] [--version <versão>] [--yes]
+    mb software install [software] [--version <versão>] [--with-companions] [--yes]
     mb software update [software] [--force]
-    mb software remove [software] [--yes]
+    mb software remove [software] [--with-companions] [--yes]
 
 | Comando | O que faz |
 |---|---|
@@ -46,7 +46,7 @@ O `mb software list` aceita estas flags:
 
 | Flag | O que faz |
 |---|---|
-| `--all` | Inclui os softwares sem versão para esta máquina (`unavailable`). |
+| `--all` | Inclui os softwares sem versão para esta máquina (`unavailable`) e os ocultos (`hidden`). |
 | `--kind` | Mostra só um tipo: `cli` ou `app`. Sem o valor (`--kind`), o `mb` pergunta qual, em terminal. Um `mb` mais antigo, sem essa pergunta, responde com erro de uso (`2`). |
 | `--installed` | Mostra só o que está na máquina, instalado pelo plugin ou por fora. |
 | `--missing` | Mostra só o que falta. |
@@ -68,6 +68,8 @@ A coluna `STATUS` mostra o estado:
 | `installed outside mb` | O plugin achou uma cópia instalada de outro jeito (`apt`, `brew`, à mão). A coluna `INSTALLED` traz a versão dela, ou `-` se não der para saber, e o `info` mostra onde ela está (veja [Limites conhecidos](#limites-conhecidos)). |
 | `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. Atualize pela ferramenta que a instalou, porque o `update` não mexe nela. |
 | `newer, installed outside mb` | Essa cópia é mais nova que a recomendada. |
+| `ok, missing <software>` | O software está instalado pelo plugin, mas falta um complemento dele (veja [Complementos](#complementos)). Também aparece depois de outros estados. |
+| `not installed, hidden` | O software é oculto e só aparece com `--all` enquanto não está instalado. |
 | `pinned, not in catalog` | A versão instalada está fixada e saiu do catálogo. `mb software update --force <software>` leva para a recomendada. |
 | `unavailable` | Nenhuma versão serve para esta máquina (sem download para ela, ou limitada pelo campo `os`). |
 
@@ -86,6 +88,8 @@ Em terminal, `ok` sai em verde, `unavailable` em cinza e o que pede atenção em
 | `location` | Onde está a cópia instalada por fora; `null` nos demais. |
 | `pinned` | `true` se a versão está fixada. |
 | `outdated` | `true` se entra no `--outdated`. |
+| `hidden` | `true` se o software é oculto. |
+| `companions` | Os complementos: um array de `{"name", "installed"}`, vazio se não houver. |
 | `status` | O texto da coluna `STATUS`, para mostrar a uma pessoa. Pode mudar de redação: em script, use os outros campos. |
 
 ```sh
@@ -105,6 +109,22 @@ O plugin nunca altera nem remove o que foi instalado de outro jeito. Ao rodar `m
 - Responder não sai com `1`, e <kbd>Esc</kbd> com `130`, sem instalar nada. Sem terminal ou com `--no-interactive`, é erro (`1`), a menos que tenha `--yes`.
 - Com duas cópias, cada uma é atualizada pela ferramenta que a instalou, e o `list` passa a mostrar só a do plugin. Se for um comando, vale a que vier primeiro no `PATH`.
 - Para trocar em vez de duplicar, remova antes a cópia antiga pela ferramenta que a instalou (`flatpak uninstall`, por exemplo).
+
+## Complementos
+
+Um software pode indicar outros do catálogo que funcionam junto com ele: o `podman-desktop` indica o `podman`. Cada complemento é um software comum, com versão, `update` e `remove` próprios.
+
+| Comando | O que faz com os complementos |
+|---|---|
+| `install <software>` | Pergunta se instala também os que faltam. `--with-companions` instala sem perguntar. Com `--yes`, ou sem terminal, não instala: só avisa. |
+| `update <software>` | Atualiza também os que o plugin instalou, e avisa dos que faltam. Complemento fixado continua fixado, mesmo com `--force`, que só vale para o software pedido. |
+| `remove <software>` | Pergunta se remove também os que vieram junto. `--with-companions` remove sem perguntar. Com `--yes` sozinho, eles ficam. |
+| `info <software>` | Mostra o estado de cada um em `Companions` e, no complemento, quem o indica em `Companion of`. |
+
+- O `remove` só oferece o complemento que foi instalado por essa pergunta ou por `--with-companions`, e que nenhum outro software instalado pelo plugin indica. O que você instalou pelo nome fica.
+- <kbd>Esc</kbd> em qualquer uma das perguntas cancela tudo, sem instalar nem remover nada.
+- Cópia instalada por fora conta como instalada, e nunca é alterada.
+- Se um complemento falha ao instalar, o software principal continua instalado e o comando sai com `1`.
 
 ## Versão fixada (pin)
 
@@ -223,6 +243,8 @@ versions:
 | `homepage` | Opcional: o site oficial, em `https`. Aparece no `info` e vira o link do nome no `list`. |
 | `version_command` | Opcional: o comando e os argumentos que mostram a versão de uma cópia instalada por fora (`[code, --version]`). Só para software sem `verify.type: command`, que já serve para isso. O comando tem de responder sem abrir janela. Com `init`, o plugin carrega o script num `bash` separado e chama a função ali (`[nvm, --version]`). |
 | `flatpak` | Opcional: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`). Serve só para reconhecer uma cópia instalada por ele; o plugin não instala por Flatpak. |
+| `companions` | Opcional: nomes de outros softwares do catálogo que funcionam junto com este (`[podman]`). Um complemento não pode ter complementos. Veja [Complementos](#complementos). |
+| `hidden` | Opcional: `true` tira o software do `list`, das listas de escolha e do <kbd>Tab</kbd> enquanto ele não está instalado. Os comandos continuam aceitando o nome, então não serve para impedir a instalação: para isso, use `revoked`. |
 | `recommended` | No software, a versão recomendada (obrigatório). Num artefato, `recommended: true` torna aquela versão a recomendada só naquela plataforma, no lugar da do software, mesmo sendo mais nova que ela. No máximo uma versão por plataforma, e não pode ser `revoked`. |
 | `format: pkg` | Só com `scope: system`. |
 | `verify.type: dpkg` | Compara o campo `Version` do `.deb` com a versão do catálogo (só `deb`). |
@@ -310,7 +332,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
   | Ubuntu 24.04 | `4.9.3+ds1-1ubuntu0.2`, o pacote do próprio Ubuntu |
 
   Em outras versões do Ubuntu, fica `unavailable`. No Ubuntu, o `apt-get` baixa as dependências do repositório da máquina, e o `apt upgrade` também atualiza o pacote. No macOS, os containers rodam numa máquina virtual: depois de instalar, rode `podman machine init` e `podman machine start`. O instalador é `.pkg`, então o `remove` não o desinstala. Lá, uma cópia instalada por fora (`brew`) não é reconhecida: o `list` mostra o `podman` como não instalado, e o `install` não pergunta antes.
-- **`podman-desktop`:** é só a interface. No Ubuntu, instale também o `podman` (`mb software install podman`). O `.tar.gz` do Linux não traz atalho para o menu: abra com `podman-desktop`.
+- **`podman-desktop`:** é só a interface. No Ubuntu, ele precisa do `podman`, que o `install` oferece como [complemento](#complementos). O `.tar.gz` do Linux não traz atalho para o menu: abra com `podman-desktop`.
 - **Software com `init` (`nvm`):** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info <software>` mostra, a linha a acrescentar uma vez: `[ -f '<dados>/init.sh' ] && . '<dados>/init.sh'`. A cada instalação, `shell/<software>.sh` passa a apontar para a versão nova, e só shells novos a carregam. Os dados da ferramenta ficam fora da pasta da versão (o `nvm` guarda as versões do Node em `~/.nvm`), então sobrevivem ao `update` e ao `remove`.
 - **`source: uv` (`poetry`):** sem o `uv` no `PATH`, a instalação para com a dica `mb software install uv`. O ambiente usa um Python que o `uv` gerencia (em `~/.local/share/uv/python`); se esse Python sair (`uv python uninstall`), o comando quebra, e `mb software update --force <software>` refaz o ambiente. As dependências do pacote são resolvidas na hora: duas instalações da mesma versão podem trazer dependências diferentes.
 - **`pyenv` e `goenv`:** o plugin instala o comando; os shims ainda pedem a linha de `init` no `~/.zshrc` ou `~/.bashrc` (veja a documentação de cada um).

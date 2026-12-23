@@ -219,6 +219,7 @@ func (s *Service) installBrew(ctx context.Context, req Request, p plan) (Result,
 	st.Records[name] = store.Record{
 		Name: name, Version: p.version, Previous: previous, Scope: "user",
 		Source: "brew", Pinned: req.Pin, Formula: formula, Preexisting: preexisting && !ours,
+		Companion: isCompanion(prev, had, req),
 	}
 	if err := s.Layout.SaveState(st); err != nil {
 		return res, rollback(fmt.Errorf("save state: %w", err))
