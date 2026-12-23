@@ -28,6 +28,8 @@ type Env struct {
 	Live *live.Line
 	// Choose asks the person to pick one option.
 	Choose func(ctx context.Context, prompt string, options []string) (string, error)
+	// ChooseMany asks the person to pick one option or more.
+	ChooseMany func(ctx context.Context, prompt string, options []string) ([]string, error)
 	// Confirm asks a yes or no question; a no is mbkit.ErrDeclined.
 	Confirm func(ctx context.Context, prompt string) error
 	// RunSetup runs a setup command in the person's terminal.

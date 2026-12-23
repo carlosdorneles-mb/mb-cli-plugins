@@ -66,14 +66,18 @@ func companionTo(e Env, st store.State, name string) []string {
 
 // companionsToInstall returns the absent companions of version the person wants.
 // --with-companions takes them all; without it and without anyone to ask, or
-// with --yes, none is installed and a warning names them.
-func companionsToInstall(ctx context.Context, e Env, name, version string) ([]string, error) {
+// with --yes, none is installed and a warning names them. It leaves out those
+// in settled, and adds to it the ones it dealt with.
+func companionsToInstall(ctx context.Context, e Env, name, version string, settled map[string]bool) ([]string, error) {
 	sw := e.Svc.Catalog[name]
 	st, err := e.Svc.Layout.LoadState()
 	if err != nil {
 		return nil, err
 	}
-	absent := absentNames(companionsOf(ctx, e, st, sw, version))
+	absent := slices.DeleteFunc(absentNames(companionsOf(ctx, e, st, sw, version)), func(c string) bool { return settled[c] })
+	for _, c := range absent {
+		settled[c] = true
+	}
 	if len(absent) == 0 || e.Getenv("MB_FLAG_WITH_COMPANIONS") == "1" {
 		return absent, nil
 	}
@@ -104,8 +108,9 @@ func warnAbsent(e Env, name string, absent []string) {
 // companionsToRemove returns the companions that came along with name, that no
 // other software of this plugin needs, and that the person wants gone too.
 // --with-companions takes them all, and --yes alone keeps them, so a script
-// never removes more than it named.
-func companionsToRemove(ctx context.Context, e Env, name string) ([]string, error) {
+// never removes more than it named. leaving is all that goes in this removal,
+// name included, and settled works as in companionsToInstall.
+func companionsToRemove(ctx context.Context, e Env, name string, leaving []string, settled map[string]bool) ([]string, error) {
 	st, err := e.Svc.Layout.LoadState()
 	if err != nil {
 		return nil, err
@@ -118,10 +123,10 @@ func companionsToRemove(ctx context.Context, e Env, name string) ([]string, erro
 		rec, installed := st.Records[c]
 		needed := slices.ContainsFunc(companionTo(e, st, c), func(main string) bool {
 			_, ok := st.Records[main]
-			return ok && main != name
+			return ok && !slices.Contains(leaving, main)
 		})
 		switch {
-		case !installed || !rec.Companion || needed:
+		case !installed || !rec.Companion || needed || settled[c]:
 		case rec.Format == "pkg":
 			// The plugin cannot uninstall a .pkg, so there is nothing to offer.
 			if e.Svc.Log != nil {
@@ -130,6 +135,7 @@ func companionsToRemove(ctx context.Context, e Env, name string) ([]string, erro
 		default:
 			names = append(names, c)
 		}
+		settled[c] = true
 	}
 	if len(names) == 0 || e.Getenv("MB_FLAG_WITH_COMPANIONS") == "1" {
 		return names, nil

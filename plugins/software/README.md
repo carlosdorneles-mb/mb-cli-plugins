@@ -25,7 +25,7 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
 | `update --force` | Baixa e reinstala mesmo na versão atual, e também atualiza software fixado, que deixa de ser fixado. |
 | `remove` (ou `rm`, `uninstall`) | Desinstala. O `mb` pede confirmação (`--yes` pula). |
 
-O `info`, o `install` e o `remove` sem nome abrem uma lista com busca para escolher: o `info` mostra os softwares do `list`, o `install` só os que ainda não estão instalados e o `remove` só os instalados (a confirmação do `mb` vem antes da escolha). <kbd>Esc</kbd> cancela e sai com `130`. Sem terminal ou com `--no-interactive`, a falta do nome é erro. O `update` sem nome atualiza todos os do plugin (veja [O que o `update` mostra](#o-que-o-update-mostra)).
+O `info`, o `install` e o `remove` sem nome abrem uma lista com busca para escolher: o `info` mostra os softwares do `list`, o `install` só os que ainda não estão instalados e o `remove` só os instalados. No `install` e no `remove` dá para marcar vários (veja [Escolher vários](#escolher-vários)). <kbd>Esc</kbd> cancela e sai com `130`. Sem terminal ou com `--no-interactive`, a falta do nome é erro. O `update` sem nome atualiza todos os do plugin (veja [O que o `update` mostra](#o-que-o-update-mostra)).
 
 ## Exemplos
 
@@ -39,6 +39,25 @@ O `info`, o `install` e o `remove` sem nome abrem uma lista com busca para escol
     mb software update
     mb software update --force jq
     mb software remove jq --yes
+
+## Escolher vários
+
+Na lista do `install` e do `remove`, <kbd>Espaço</kbd> marca um software, <kbd>Ctrl</kbd>+<kbd>A</kbd> marca todos, <kbd>/</kbd> abre a busca e <kbd>Enter</kbd> confirma. É preciso marcar pelo menos um. Na linha de comando continua um nome por vez.
+
+Com mais de um marcado, a saída é como a do `update`, com uma linha por software e o total:
+
+```text
+✔ jq  installed 1.8.2
+✔ uv  installed 0.13.0
+
+2 installed
+```
+
+- **Perguntas:** todas vêm antes da primeira mudança. Cancelar uma delas não instala nem remove nada. Dizer não à pergunta da [cópia por fora](#cópia-instalada-por-fora) deixa só aquele software de fora.
+- **Falha:** os outros seguem, e o comando sai com `1` no fim. Quem depende de um complemento que falhou não é instalado.
+- **Complementos:** um complemento comum a vários é perguntado e instalado uma vez só. No `remove`, ele fica se outro software que não foi marcado ainda o usa, ou se a remoção de um dos marcados que o usam falhou.
+- **`--version`:** só vale para um software. Com mais de um marcado, é erro.
+- **Confirmação do `remove`:** a do `mb` vem antes da lista, então o plugin confirma de novo com os nomes (`Remove jq, uv?`), mesmo com um só marcado. `--yes` pula as duas.
 
 ## O que o `update` mostra
 
@@ -298,7 +317,7 @@ Tudo na pasta da pessoa, sem `sudo`:
 
 ### Confirmação
 
-- Só o `remove` é `destructive` no manifest, então só ele passa pela confirmação do `mb` (`--yes` pula).
+- Só o `remove` é `destructive` no manifest, então só ele passa pela confirmação do `mb` (`--yes` pula). O que é escolhido na lista passa por uma segunda, com os nomes (veja [Escolher vários](#escolher-vários)).
 - O `update --force` não pede confirmação, e isso é um desvio deliberado da especificação, que pedia confirmação também para `--force`. O `destructive` do `mb` vale por comando, não por flag, e a decisão foi não criar um comando à parte. O `--force` reinstala a versão recomendada (aprovada) de cada software e tira a fixação de quem estava fixado; não apaga dado da pessoa.
 
 ## Como homologar um software

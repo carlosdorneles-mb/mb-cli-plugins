@@ -53,7 +53,7 @@ func updateAll(ctx context.Context, e Env) error {
 		return nil
 	}
 
-	t := tally{e: e, seen: map[string]outcome{}}
+	t := newTally(e)
 	names := append([]string{""}, outside...)
 	for _, name := range append(sortedNames(st.Records), outside...) {
 		t.width = max(t.width, len(name))
@@ -74,14 +74,7 @@ func updateAll(ctx context.Context, e Env) error {
 		}
 		errs = append(errs, err)
 	}
-	if t.lines {
-		fmt.Fprintln(e.Out)
-	}
-	fmt.Fprintln(e.Out, t.summary())
-	if err := errors.Join(errs...); err != nil {
-		return Reported{err}
-	}
-	return nil
+	return t.finish(errs)
 }
 
 // toMove counts the installed software an update of everything changes.
@@ -221,9 +214,12 @@ const (
 	skipped
 	reinstalled
 	updated
+	installed
+	removed
+	forgotten
 )
 
-// tally reports an update of everything: a line for what changed or needs
+// tally reports work on several software: a line for what changed or needs
 // attention and only a count of what was already up to date.
 type tally struct {
 	e      Env
@@ -232,6 +228,20 @@ type tally struct {
 	seen   map[string]outcome
 	// lines says something is above the summary.
 	lines bool
+}
+
+func newTally(e Env) *tally { return &tally{e: e, seen: map[string]outcome{}} }
+
+// finish prints the count. The failures in errs were already shown.
+func (t *tally) finish(errs []error) error {
+	if t.lines {
+		fmt.Fprintln(t.e.Out)
+	}
+	fmt.Fprintln(t.e.Out, t.summary())
+	if err := errors.Join(errs...); err != nil {
+		return Reported{err}
+	}
+	return nil
 }
 
 // add ignores a cancel, which ends the update and is no failure.
@@ -255,6 +265,8 @@ func (t *tally) result(r installer.Result) {
 	switch {
 	case r.Skipped:
 		got = skipped
+	case r.Changed && r.From == "":
+		got = installed
 	case r.Changed && r.From == r.Version:
 		got = reinstalled
 	case r.Changed:
@@ -276,11 +288,28 @@ func (t *tally) result(r installer.Result) {
 		printResult(t.e, r)
 	case got == skipped:
 		fmt.Fprintf(t.e.Out, "%s %s  %s, %s\n", paint(true, ansiYellow, "-"), name, paint(true, ansiYellow, "skipped"), r.Reason)
+	case got == installed:
+		fmt.Fprintf(t.e.Out, "%s%s  installed %s%s\n", doneMark, paint(true, ansiBold, name), paint(true, ansiGreen, r.Version), note(r.Reason))
 	case got == reinstalled:
 		fmt.Fprintf(t.e.Out, "%s%s  %s%s\n", doneMark, paint(true, ansiBold, name), paint(true, ansiGreen, r.Version), note(joinReason("reinstalled", r.Reason)))
 	default:
 		fmt.Fprintf(t.e.Out, "%s%s  %s -> %s%s\n", doneMark, paint(true, ansiBold, name), paint(true, ansiDim, r.From), paint(true, ansiGreen, r.Version), note(r.Reason))
 	}
+}
+
+func (t *tally) removed(r installer.Result) {
+	got, mark, text := removed, doneMark, "removed"
+	if !r.Changed {
+		got, mark, text = forgotten, paint(true, ansiYellow, "- "), "no longer managed by mb, "+r.Reason
+	}
+	t.seen[r.Name] = got
+	t.lines = true
+	if !t.e.Color {
+		printRemoved(t.e, r)
+		return
+	}
+	name := r.Name + strings.Repeat(" ", max(0, t.width-len(r.Name)))
+	fmt.Fprintf(t.e.Out, "%s%s  %s\n", mark, paint(true, ansiBold, name), text)
 }
 
 func joinReason(first, second string) string {
@@ -300,10 +329,13 @@ func (t *tally) summary() string {
 		n           int
 		text, style string
 	}{
+		{count[installed], "installed", ansiGreen},
+		{count[removed], "removed", ansiGreen},
 		{count[updated], "updated", ansiGreen},
 		{count[reinstalled], "reinstalled", ansiGreen},
 		{t.failed, "failed", ansiRed},
 		{count[skipped], "skipped", ansiYellow},
+		{count[forgotten], "no longer managed by mb", ansiYellow},
 		{count[current], "already up to date", ansiDim},
 	} {
 		if p.n > 0 {

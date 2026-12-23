@@ -91,7 +91,7 @@ func registry(getenv func(string) string, stdout, stderr io.Writer) map[string]c
 			env := commands.Env{
 				Svc: svc, Out: stdout, Err: stderr, Getenv: getenv,
 				Color: commands.ColorEnabled(getenv, stdout), ErrColor: commands.ColorEnabled(getenv, stderr), Links: commands.LinksEnabled(getenv, stdout),
-				Choose: mbkit.Filter, Confirm: mbkit.Confirm, RunSetup: mbkit.RunSetup,
+				Choose: mbkit.Filter, ChooseMany: mbkit.Multiselect, Confirm: mbkit.Confirm, RunSetup: mbkit.RunSetup,
 			}
 			if commands.LiveEnabled(getenv, stderr) {
 				env = withLive(env, live.New(stderr, env.ErrColor))

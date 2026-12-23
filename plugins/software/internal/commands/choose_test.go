@@ -35,6 +35,10 @@ func TestMissingName_AsksWithTheRightOptions(t *testing.T) {
 			got = options
 			return "", mbkit.ErrCanceled
 		}
+		e.ChooseMany = func(_ context.Context, _ string, options []string) ([]string, error) {
+			got = options
+			return nil, mbkit.ErrCanceled
+		}
 		if err := c.run(context.Background(), e, nil); !errors.Is(err, mbkit.ErrCanceled) {
 			t.Errorf("%s: err = %v, want canceled", c.name, err)
 		}
@@ -42,6 +46,7 @@ func TestMissingName_AsksWithTheRightOptions(t *testing.T) {
 			t.Errorf("%s: options = %v, want %v", c.name, got, c.want)
 		}
 		e.Choose = func(context.Context, string, []string) (string, error) { return "", mbkit.ErrNoTerminal }
+		e.ChooseMany = func(context.Context, string, []string) ([]string, error) { return nil, mbkit.ErrNoTerminal }
 		if err := c.run(context.Background(), e, nil); err == nil || !strings.Contains(err.Error(), "mb software "+c.name+" <software>") {
 			t.Errorf("%s without a terminal: err = %v", c.name, err)
 		}

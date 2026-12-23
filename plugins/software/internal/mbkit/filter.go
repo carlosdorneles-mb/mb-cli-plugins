@@ -25,6 +25,13 @@ func Filter(ctx context.Context, prompt string, options []string) (string, error
 	return ask(ctx, append([]string{"filter", prompt, "--"}, options...)...)
 }
 
+// Multiselect asks for one or more of options, none with a space in it, with
+// "mbkit ui multiselect".
+func Multiselect(ctx context.Context, prompt string, options []string) ([]string, error) {
+	out, err := ask(ctx, append([]string{"multiselect", prompt, "--min", "1", "--"}, options...)...)
+	return strings.Fields(out), err
+}
+
 // Confirm asks a yes or no question; a no is ErrDeclined.
 func Confirm(ctx context.Context, prompt string) error {
 	_, err := ask(ctx, "confirm", "--", prompt)

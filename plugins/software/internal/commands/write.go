@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"software/internal/installer"
@@ -12,12 +13,22 @@ import (
 	"software/internal/store"
 )
 
-// Install installs one software. --version (MB_FLAG_VERSION) picks a version
-// and pins it. A copy from outside mb would stay next to the new one, so the
-// person confirms first, unless --yes (MB_FLAG_YES) is given. The companions
-// go first, because the software counts on them, and one that fails stops the
-// rest. Every question comes before the first change, so leaving one installs
-// nothing.
+// job is one software of an install, with what was agreed about it.
+type job struct {
+	req   installer.Request
+	setup setup
+	// needs names the companions that are in the same install.
+	needs []string
+	// err is what already rules it out, found before any change.
+	err error
+}
+
+// Install installs one software, or those picked in the list. --version
+// (MB_FLAG_VERSION) picks a version and pins it. A copy from outside mb would
+// stay next to the new one, so the person confirms first, unless --yes
+// (MB_FLAG_YES) is given. Every question comes before the first change, so
+// leaving one installs nothing. With several, one that fails does not stop the
+// others.
 func Install(ctx context.Context, e Env, args []string) error {
 	var options []string
 	if len(args) == 0 {
@@ -27,53 +38,136 @@ func Install(ctx context.Context, e Env, args []string) error {
 		}
 		options = offered(ctx, e, st, false)
 	}
-	name, err := nameArg(ctx, e, "install", args, options)
+	names, _, err := namesArg(ctx, e, "install", args, options)
 	if err != nil {
 		return err
 	}
-	if err := refuseUpdateOnly(e, name); err != nil {
+	several := len(names) > 1
+	if several && e.Getenv("MB_FLAG_VERSION") != "" {
+		return errors.New("--version works with one software at a time")
+	}
+	jobs, err := planInstall(ctx, e, names)
+	if err != nil {
 		return err
 	}
-	version := e.Getenv("MB_FLAG_VERSION")
-	if e.Getenv("MB_FLAG_YES") != "1" {
-		if err := confirmSecondCopy(ctx, e, name, version); err != nil {
+	if !several {
+		for _, j := range jobs {
+			if err := installOne(ctx, e, j, printResult); err != nil {
+				if j.req.Companion {
+					return fmt.Errorf("%s was not installed, because of its companion %s: %w", names[0], j.req.Name, err)
+				}
+				return err
+			}
+		}
+		return nil
+	}
+
+	t := newTally(e)
+	for _, j := range jobs {
+		t.width = max(t.width, len(j.req.Name))
+	}
+	failed := map[string]bool{}
+	var errs []error
+	for _, j := range jobs {
+		err := j.err
+		if i := slices.IndexFunc(j.needs, func(c string) bool { return failed[c] }); err == nil && i >= 0 {
+			err = fmt.Errorf("%s was not installed, because of its companion %s", j.req.Name, j.needs[i])
+		}
+		if err == nil {
+			err = installOne(ctx, e, j, func(_ Env, r installer.Result) { t.result(r) })
+		}
+		if errors.Is(err, mbkit.ErrCanceled) || ctx.Err() != nil {
 			return err
 		}
+		if err != nil {
+			failed[j.req.Name] = true
+			errs = append(errs, err)
+			t.fail(err)
+		}
 	}
-	main := installer.Request{Name: name, Version: version, Pin: version != ""}
-	if err := e.Svc.Check(main); err != nil {
-		return err
+	return t.finish(errs)
+}
+
+// planInstall asks everything about names and orders the work: companions go
+// before what counts on them, each one once.
+func planInstall(ctx context.Context, e Env, names []string) ([]job, error) {
+	version, yes := e.Getenv("MB_FLAG_VERSION"), e.Getenv("MB_FLAG_YES") == "1"
+	settled, byName := map[string]bool{}, map[string]job{}
+	for _, n := range names {
+		settled[n] = true
 	}
-	companions, err := companionsToInstall(ctx, e, name, targetOf(e, main))
-	if err != nil {
-		return err
+	var mains []string
+	for _, name := range names {
+		if err := refuseUpdateOnly(e, name); err != nil {
+			return nil, err
+		}
+		if !yes {
+			err := confirmSecondCopy(ctx, e, name, version)
+			if errors.Is(err, mbkit.ErrDeclined) && len(names) > 1 {
+				continue // the answer is about this one only
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+		main := installer.Request{Name: name, Version: version, Pin: version != ""}
+		mains = append(mains, name)
+		if err := e.Svc.Check(main); err != nil {
+			if len(names) == 1 {
+				return nil, err
+			}
+			byName[name] = job{req: main, err: err}
+			continue
+		}
+		companions, err := companionsToInstall(ctx, e, name, targetOf(e, main), settled)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range companions {
+			byName[c] = job{req: installer.Request{Name: c, Companion: true}}
+		}
+		byName[name] = job{req: main}
 	}
+	if len(mains) == 0 {
+		return nil, mbkit.ErrDeclined
+	}
+
+	var jobs []job
+	placed := map[string]bool{}
+	place := func(j job) {
+		if !placed[j.req.Name] {
+			placed[j.req.Name] = true
+			jobs = append(jobs, j)
+		}
+	}
+	for _, name := range mains {
+		main := byName[name]
+		for _, c := range e.Svc.Catalog[name].CompanionsFor(targetOf(e, main.req), e.Svc.CurrentPlatform()) {
+			if j, ok := byName[c]; ok {
+				main.needs = append(main.needs, c)
+				place(j) // a companion has no companions of its own
+			}
+		}
+		place(main)
+	}
+
 	st, err := e.Svc.Layout.LoadState()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var reqs []installer.Request
-	for _, c := range companions {
-		reqs = append(reqs, installer.Request{Name: c, Companion: true})
-	}
-	reqs = append(reqs, main)
-	e.Live.Expect(len(reqs))
-	setups := make([]setup, len(reqs))
-	for i, req := range reqs {
-		operation := installOperation(st, req.Name, targetOf(e, req))
-		if setups[i], err = askSetup(ctx, e, req.Name, targetOf(e, req), operation, e.Getenv("MB_FLAG_YES") == "1"); err != nil {
-			return err
+	total := 0
+	for i, j := range jobs {
+		if j.err != nil {
+			continue
+		}
+		total++
+		target := targetOf(e, j.req)
+		if jobs[i].setup, err = askSetup(ctx, e, j.req.Name, target, installOperation(st, j.req.Name, target), yes); err != nil {
+			return nil, err
 		}
 	}
-	for i, req := range reqs {
-		if err := installOne(ctx, e, req, setups[i]); err != nil {
-			if req.Companion {
-				return fmt.Errorf("%s was not installed, because of its companion %s: %w", name, req.Name, err)
-			}
-			return err
-		}
-	}
-	return nil
+	e.Live.Expect(total)
+	return jobs, nil
 }
 
 // refuseUpdateOnly lets an update_only software through once this plugin has
@@ -89,19 +183,19 @@ func refuseUpdateOnly(e Env, name string) error {
 	return fmt.Errorf("mb only updates %s, on machines that already have it; run: mb software update %s", name, name)
 }
 
-func installOne(ctx context.Context, e Env, req installer.Request, s setup) error {
-	if err := s.runBefore(ctx, e); err != nil {
+func installOne(ctx context.Context, e Env, j job, report func(Env, installer.Result)) error {
+	if err := j.setup.runBefore(ctx, e); err != nil {
 		return err
 	}
-	res, err := e.Svc.Install(ctx, req)
+	res, err := e.Svc.Install(ctx, j.req)
 	if err != nil {
 		return err
 	}
-	printResult(e, res)
+	report(e, res)
 	if !res.Changed {
 		return nil
 	}
-	return s.runAfter(ctx, e)
+	return j.setup.runAfter(ctx, e)
 }
 
 // targetOf is the version req installs.
@@ -165,51 +259,127 @@ func confirmSecondCopy(ctx context.Context, e Env, name, version string) error {
 	return err
 }
 
-// Remove uninstalls one software. The manifest marks it destructive, so mb
-// has already asked for confirmation (or got --yes). The plugin only asks
-// which one, when no name was given.
+// Remove uninstalls one software, or those picked in the list. The manifest
+// marks it destructive, so mb has already asked for confirmation (or got
+// --yes). That was before the list, so what was picked there is confirmed
+// again by name. With several, one that fails does not stop the others.
 func Remove(ctx context.Context, e Env, args []string) error {
-	name, err := nameArg(ctx, e, "remove", args, CompleteInstalled(e))
+	names, picked, err := namesArg(ctx, e, "remove", args, CompleteInstalled(e))
 	if err != nil {
 		return err
+	}
+	if picked && e.Getenv("MB_YES") != "1" {
+		if err := e.Confirm(ctx, "Remove "+strings.Join(names, ", ")+"?"); err != nil {
+			return err
+		}
 	}
 	if e.Svc.Log != nil {
 		e.Svc.Log("debug", "Removal confirmed", "yes", e.Getenv("MB_YES"))
 	}
-	companions, err := companionsToRemove(ctx, e, name)
+	st, err := e.Svc.Layout.LoadState()
 	if err != nil {
 		return err
 	}
-	// name goes first: if it stays, what it works with has to stay too.
-	names := append([]string{name}, companions...)
-	e.Live.Expect(len(names))
-	setups, err := removalSetups(ctx, e, names)
-	if err != nil {
-		return err
-	}
+	names = companionsLast(e, st, names)
+	settled := map[string]bool{}
 	for _, n := range names {
-		if err := setups[n].runBefore(ctx, e); err != nil {
-			return err
-		}
-		res, err := e.Svc.Remove(ctx, n)
+		settled[n] = true
+	}
+	var companions []string
+	for _, n := range names {
+		more, err := companionsToRemove(ctx, e, n, names, settled)
 		if err != nil {
 			return err
 		}
-		if res.Changed {
-			printDone(e, "removed", res.Name, "")
-		} else {
-			// The software is still there, so it gets no check mark.
-			keptMark := ""
-			if e.Color {
-				keptMark = paint(true, ansiYellow, "- ")
-			}
-			fmt.Fprintf(e.Out, "%s%s is no longer managed by mb, %s\n", keptMark, paint(e.Color, ansiBold, res.Name), res.Reason)
-		}
-		if err := setups[n].runAfter(ctx, e); err != nil {
-			return err
+		companions = append(companions, more...)
+	}
+	all := slices.Concat(names, companions)
+	setups, err := removalSetups(ctx, e, all)
+	if err != nil {
+		return err
+	}
+	// Removing the files of one in the home is instant and shows no step.
+	steps := 0
+	for _, n := range all {
+		if rec := st.Records[n]; rec.Source == "brew" || rec.Scope == "system" && !rec.Preexisting {
+			steps++
 		}
 	}
-	return nil
+	e.Live.Expect(steps)
+	if len(names) == 1 {
+		// What was named goes first: if it stays, its companions have to stay too.
+		for _, n := range all {
+			if err := removeOne(ctx, e, n, setups[n], printRemoved); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	t := newTally(e)
+	for _, n := range all {
+		t.width = max(t.width, len(n))
+	}
+	failed := map[string]bool{}
+	var errs []error
+	for i, n := range all {
+		if i >= len(names) {
+			mains := companionTo(e, st, n)
+			if j := slices.IndexFunc(mains, func(m string) bool { return failed[m] }); j >= 0 {
+				e.log("info", n+" stays installed, because the removal of "+mains[j]+" failed")
+				continue
+			}
+		}
+		err := removeOne(ctx, e, n, setups[n], func(_ Env, r installer.Result) { t.removed(r) })
+		if errors.Is(err, mbkit.ErrCanceled) || ctx.Err() != nil {
+			return err
+		}
+		if err != nil {
+			failed[n] = true
+			errs = append(errs, err)
+			t.fail(err)
+		}
+	}
+	return t.finish(errs)
+}
+
+// companionsLast puts the companions among names after what uses them, whose
+// setup may still need them.
+func companionsLast(e Env, st store.State, names []string) []string {
+	var first, last []string
+	for _, n := range names {
+		if slices.ContainsFunc(companionTo(e, st, n), func(main string) bool { return slices.Contains(names, main) }) {
+			last = append(last, n)
+		} else {
+			first = append(first, n)
+		}
+	}
+	return append(first, last...)
+}
+
+func removeOne(ctx context.Context, e Env, name string, s setup, report func(Env, installer.Result)) error {
+	if err := s.runBefore(ctx, e); err != nil {
+		return err
+	}
+	res, err := e.Svc.Remove(ctx, name)
+	if err != nil {
+		return err
+	}
+	report(e, res)
+	return s.runAfter(ctx, e)
+}
+
+func printRemoved(e Env, r installer.Result) {
+	if r.Changed {
+		printDone(e, "removed", r.Name, "")
+		return
+	}
+	// The software is still there, so it gets no check mark.
+	keptMark := ""
+	if e.Color {
+		keptMark = paint(true, ansiYellow, "- ")
+	}
+	fmt.Fprintf(e.Out, "%s%s is no longer managed by mb, %s\n", keptMark, paint(e.Color, ansiBold, r.Name), r.Reason)
 }
 
 // removalSetups asks about the setup of each of names, all before anything is

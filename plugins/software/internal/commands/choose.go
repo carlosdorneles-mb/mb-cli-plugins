@@ -27,10 +27,25 @@ func nameArg(ctx context.Context, e Env, command string, args, options []string)
 		return "", fmt.Errorf("no software to %s", command)
 	}
 	name, err := e.Choose(ctx, prompts[command], options)
-	if errors.Is(err, mbkit.ErrNoTerminal) {
-		return "", fmt.Errorf("missing software name; run: mb software %s <software>", command)
+	return name, missingName(command, err)
+}
+
+// namesArg is nameArg for a command that takes several from the list. picked
+// says they came from it.
+func namesArg(ctx context.Context, e Env, command string, args, options []string) (names []string, picked bool, err error) {
+	if len(args) > 0 || len(options) == 0 {
+		name, err := nameArg(ctx, e, command, args, options)
+		return []string{name}, false, err
 	}
-	return name, err
+	names, err = e.ChooseMany(ctx, prompts[command], options)
+	return names, true, missingName(command, err)
+}
+
+func missingName(command string, err error) error {
+	if errors.Is(err, mbkit.ErrNoTerminal) {
+		return fmt.Errorf("missing software name; run: mb software %s <software>", command)
+	}
+	return err
 }
 
 // offered lists the software that runs on this machine, plus the installed
