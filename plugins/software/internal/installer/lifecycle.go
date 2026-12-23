@@ -152,7 +152,8 @@ func (s *Service) Update(ctx context.Context, name string, force bool, hooks Upd
 		if n == name {
 			req.TakeOver = hooks.TakeOver.Name
 		}
-		res, err := s.updateOne(ctx, req, s.Live(ctx, st.Records[n]), hooks)
+		rec, _ := s.Live(ctx, st.Records[n])
+		res, err := s.updateOne(ctx, req, rec, hooks)
 		// A failed setup comes after the update, which is still reported.
 		if err == nil || res.Changed {
 			results = append(results, res)

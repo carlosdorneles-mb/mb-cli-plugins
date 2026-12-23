@@ -13,7 +13,6 @@ import (
 	"sync"
 
 	"software/internal/catalog"
-	"software/internal/installer"
 	"software/internal/mbkit"
 	"software/internal/store"
 )
@@ -129,18 +128,21 @@ func List(ctx context.Context, e Env, args []string) error {
 	return err
 }
 
-// adoptListed records the system packages from outside, so that update takes
+// adoptListed records the system packages and loose files from outside, so that update takes
 // care of them, and updates their states. It installs nothing. One that cannot
 // be recorded now, as during an install, stays listed as it is.
 func adoptListed(ctx context.Context, e Env, st store.State, listed []catalog.Software, states []state) error {
 	var adopted []string
 	for i, s := range states {
-		name, pkg := listed[i].Name, s.systemPackage()
-		if pkg == "" || s.version == "" || st.Released[name] {
+		name := listed[i].Name
+		if s.by != "outside" || st.Released[name] {
 			continue
 		}
-		if _, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version}, s.status == statusOutsideOld); err != nil {
+		_, ok, err := s.adopt(e, name)
+		if err != nil {
 			e.log("debug", err.Error())
+		}
+		if !ok || err != nil {
 			continue
 		}
 		adopted = append(adopted, name)
@@ -157,7 +159,7 @@ func adoptListed(ctx context.Context, e Env, st store.State, listed []catalog.So
 			states[i] = currentState(ctx, e, st, sw)
 		}
 	}
-	e.log("info", "Now managed by mb: "+strings.Join(adopted, ", "))
+	sayAdopted(e, adopted)
 	return nil
 }
 

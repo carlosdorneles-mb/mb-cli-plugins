@@ -92,6 +92,9 @@ func Install(ctx context.Context, e Env, args []string) error {
 // before what counts on them, each one once.
 func planInstall(ctx context.Context, e Env, names []string) ([]job, error) {
 	version, yes := e.Getenv("MB_FLAG_VERSION"), e.Getenv("MB_FLAG_YES") == "1"
+	if err := adoptLoose(ctx, e, names); err != nil {
+		return nil, err
+	}
 	settled, byName := map[string]bool{}, map[string]job{}
 	for _, n := range names {
 		settled[n] = true
@@ -294,6 +297,9 @@ func Remove(ctx context.Context, e Env, args []string) error {
 		companions = append(companions, more...)
 	}
 	all := slices.Concat(names, companions)
+	if err := confirmOriginals(ctx, e, st, all); err != nil {
+		return err
+	}
 	setups, err := removalSetups(ctx, e, all)
 	if err != nil {
 		return err
@@ -341,6 +347,23 @@ func Remove(ctx context.Context, e Env, args []string) error {
 		}
 	}
 	return t.finish(errs)
+}
+
+// confirmOriginals names the files that this plugin did not install before they
+// are deleted: unlike a system package, nothing else would bring them back.
+func confirmOriginals(ctx context.Context, e Env, st store.State, names []string) error {
+	var files []string
+	for _, n := range names {
+		files = append(files, e.Svc.OriginalFiles(st.Records[n])...)
+	}
+	if len(files) == 0 || e.Getenv("MB_YES") == "1" {
+		return nil
+	}
+	err := e.Confirm(ctx, "Delete "+strings.Join(files, ", ")+", installed outside mb?")
+	if errors.Is(err, mbkit.ErrNoTerminal) {
+		return errors.New("it would delete files installed outside mb; pass --yes to confirm")
+	}
+	return err
 }
 
 // companionsLast puts the companions among names after what uses them, whose

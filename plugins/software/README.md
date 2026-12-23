@@ -105,7 +105,7 @@ A coluna `STATUS` mostra o estado:
 | `downgrade available` | O catálogo voltou a recomendada para uma versão mais antiga que a instalada, e o `update` vai para ela. |
 | `needs sudo` | Não está instalado, e instalar pede administrador. Também aparece depois dos dois estados acima (`update available, needs sudo`). O `list` não confere se a sua conta tem. |
 | `installed outside mb` | O plugin achou uma cópia instalada de outro jeito (`apt`, `brew`, à mão). A coluna `INSTALLED` traz a versão dela, ou `-` se não der para saber, e o `info` mostra onde ela está (veja [Limites conhecidos](#limites-conhecidos)). |
-| `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. Um pacote `.deb` do sistema só fica assim depois de um `remove`, e o `update <software>` o [assume de novo](#atualizar-uma-cópia-de-fora). Os demais, atualize pela ferramenta que a instalou. |
+| `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. Um pacote `.deb` do sistema só fica assim depois de um `remove`, e o `update <software>` o [assume de novo](#atualizar-uma-cópia-de-fora). Um [comando solto](#comando-solto-em-localbin) não fica assim. Os demais, atualize pela ferramenta que a instalou. |
 | `newer, installed outside mb` | Essa cópia é mais nova que a recomendada. |
 | `ok, missing <software>` | O software está instalado pelo plugin, mas falta um complemento dele (veja [Complementos](#complementos)). Também aparece depois de outros estados. |
 | `not installed, hidden` | O software é oculto e só aparece com `--all` enquanto não está instalado. |
@@ -152,12 +152,13 @@ mb software list --outdated --json | mbkit json query -r '.[].name'
 
 ## Cópia instalada por fora
 
-O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote `.deb` do sistema quando você pede ou confirma, ou depois que o `list` ou o `update` o [registrou](#atualizar-uma-cópia-de-fora). Ao rodar `mb software install` num software que já está na máquina por fora:
+O plugin só altera o que foi instalado de outro jeito em dois casos: um pacote `.deb` do sistema, que ele [atualiza](#atualizar-uma-cópia-de-fora), e um comando solto em `~/.local/bin`, que ele [assume](#comando-solto-em-localbin). Ao rodar `mb software install` num software que já está na máquina por fora:
 
 | Onde está a cópia | O que acontece |
 |---|---|
 | Flatpak, snap, `/usr/bin`, `/Applications`, `~/.nvm` | O `install` pergunta antes de baixar, porque ficariam duas cópias. `--yes` pula a pergunta. |
-| `~/.local/bin` ou `~/Applications` | O `install` para antes de baixar e pede para mover o que está lá. `--yes` não muda isso. |
+| Arquivo comum em `~/.local/bin` | Não pergunta: o plugin assume a cópia e a troca pela recomendada, se estiver mais antiga (veja [Comando solto](#comando-solto-em-localbin)). |
+| Link em `~/.local/bin`, ou `~/Applications` | O `install` para antes de baixar e pede para mover o que está lá. `--yes` não muda isso. |
 | Pacote `.deb` de um software com escopo `system` | Não pergunta: o `apt-get` atua sobre o mesmo pacote, sem segunda cópia. |
 
 - Responder não sai com `1`, e <kbd>Esc</kbd> com `130`, sem instalar nada. Sem terminal ou com `--no-interactive`, é erro (`1`), a menos que tenha `--yes`.
@@ -166,14 +167,17 @@ O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote
 
 ### Atualizar uma cópia de fora
 
-`mb software update <software>` também serve para um software que o plugin não instalou, se a cópia for um pacote `.deb` do sistema e o catálogo também o instalar por `.deb`. Vale para qualquer escopo no catálogo: `docker-desktop` e `psql` (`system`), `vscode`, `dbeaver`, `bruno`, `mockoon` e `redis-cli` (`user`):
+`mb software update <software>` também serve para um software que o plugin não instalou, se a cópia for um comando solto em `~/.local/bin` ou um pacote `.deb` do sistema que o catálogo também instale por `.deb`. O `.deb` vale para qualquer escopo no catálogo: `docker-desktop` e `psql` (`system`), `vscode`, `dbeaver`, `bruno`, `mockoon` e `redis-cli` (`user`):
 
 | A cópia de fora | O que o `update <software>` faz |
 |---|---|
 | Pacote `.deb` do sistema, mais antigo que a recomendada | Atualiza com `sudo` e passa a registrar o software como do plugin. |
 | Pacote `.deb` do sistema, na mesma versão | Só registra o software como do plugin, sem baixar nada nem pedir `sudo`. `--force` também reinstala. |
 | Pacote `.deb` do sistema, mais novo | Só registra, mesmo com `--force`. |
+| [Comando solto](#comando-solto-em-localbin) em `~/.local/bin` | Atualiza e passa a registrar o software como do plugin, sem `sudo`. |
 | Qualquer outra (Flatpak, snap, `brew`, `.app`, à mão) | Recusa com `1`: seria uma segunda cópia. Atualize pela ferramenta que a instalou. |
+
+Sobre os pacotes `.deb`:
 
 - O pacote continua sendo do sistema, e cada atualização dele pede `sudo`, mesmo que o catálogo instale o software em espaço de usuário para quem não o tem.
 - Se a versão nova obrigasse o `apt-get` a remover outro pacote da máquina, a atualização falha e nada muda (`--no-remove`). Pode acontecer com o `redis-cli` em quem tem o `redis-server` do Ubuntu.
@@ -196,6 +200,24 @@ O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote
 
   Sim atualiza e registra todos. Não deixa como estão, e a pergunta volta no próximo `update`. <kbd>Esc</kbd> sai com `130`, sem atualizar nada. Sem terminal ou com `--no-interactive`, eles não são atualizados, e um aviso traz o comando de cada um.
 - A comparação usa só os números da versão, como no `list`: `16.16-0ubuntu0.24.04.0` e `16.16-0ubuntu0.24.04.1` contam como iguais.
+
+### Comando solto em `~/.local/bin`
+
+Vários instaladores deixam o executável direto em `~/.local/bin`, o mesmo lugar em que o plugin cria os links dele. É o caso do `uv` do instalador oficial e do `jq` baixado à mão. O plugin trata essa cópia como sua:
+
+| Comando | O que faz |
+|---|---|
+| `list` | Registra o software na versão que encontrou e avisa (`Now managed by mb: jq, uv`). Não mexe nos arquivos. |
+| `update` e `install` | Baixam e conferem a recomendada, e só então trocam os arquivos pelos links do plugin. Se algo falhar, os arquivos antigos ficam como estavam. Cópia em dia ou mais nova só é registrada. |
+| `remove` | **Apaga os arquivos**, mesmo que ainda sejam os originais. Nesse caso, antes mostra quais são e pergunta. `--yes` pula a pergunta. |
+
+Só vale quando todas estas condições são verdadeiras:
+
+- Os comandos do software em `~/.local/bin` são arquivos comuns. Um link pertence a outro instalador, como o do `claude-code`, o do `jetbrains-toolbox` ou o `pipx`, e fica como está.
+- O arquivo responde com a versão dele.
+- O catálogo instala o software por download (`source: github` ou `url`), na sua pasta pessoal. O `poetry`, que vem pelo `uv`, fica de fora.
+
+Depois que o plugin trocar os arquivos, atualize só por ele. Um atualizador próprio, como o `uv self update`, pode escrever por cima dos links, e a próxima instalação para e pede para mover o arquivo.
 
 ## O que o `remove` apaga
 
@@ -316,7 +338,7 @@ Tudo na pasta da pessoa, sem `sudo`:
 - Garanta que `~/.local/bin` está no `PATH`.
 - Depois de uma atualização, a versão anterior fica guardada ao lado e as mais antigas são apagadas.
 - `~/.local/opt` e `~/Applications` precisam estar no mesmo sistema de arquivos: o app do `.dmg` ou do `.zip` é movido, não copiado.
-- Nome de comando que já existe em `~/.local/bin` e não é de um software deste plugin não é sobrescrito: a instalação para antes de baixar. Sem registro do software no estado, nem um link que aponta para `~/.local/opt/<software>` conta como do plugin.
+- Nome de comando que já existe em `~/.local/bin` e não é de um software deste plugin não é sobrescrito: a instalação para antes de baixar. A exceção é o [comando solto](#comando-solto-em-localbin) do próprio software. Sem registro do software no estado, nem um link que aponta para `~/.local/opt/<software>` conta como do plugin.
 - Uma pasta `~/.local/opt/<software>` com conteúdo, de um software que o plugin não registrou (por exemplo, uma instalação feita à mão), não é tocada: a instalação para antes de baixar e pede para mover a pasta.
 - Um `.app` que já está em `~/Applications` e não foi instalado por este plugin não é substituído.
 - Um atalho `.desktop` com o nome que o pacote criaria, mas que não está no registro do software, não é sobrescrito. Os nomes vêm do próprio `.deb`, então essa recusa acontece depois do download, antes de qualquer mudança.

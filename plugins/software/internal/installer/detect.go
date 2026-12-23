@@ -66,11 +66,21 @@ func (s *Service) foundNative(ctx context.Context, sw catalog.Software, version 
 			return found
 		}
 	}
-	command := sw.VersionCommand
-	if v := ver.VerifyFor(art); len(command) == 0 && v != nil && v.Type == "command" {
-		command = append([]string{path.Base(v.Bin)}, v.Args...)
+	return Outside{where, s.commandVersion(ctx, where, s.versionCommand(sw, version))}
+}
+
+// versionCommand is what prints the version of sw, or nil when the catalog
+// names no command for it.
+func (s *Service) versionCommand(sw catalog.Software, version string) []string {
+	if len(sw.VersionCommand) > 0 {
+		return sw.VersionCommand
 	}
-	return Outside{where, s.commandVersion(ctx, where, command)}
+	ver := sw.Versions[version]
+	art, _ := ver.ArtifactFor(s.CurrentPlatform())
+	if v := ver.VerifyFor(art); v != nil && v.Type == "command" {
+		return append([]string{path.Base(v.Bin)}, v.Args...)
+	}
+	return nil
 }
 
 // PackagePrefix opens the Where of a copy that is a Debian package.

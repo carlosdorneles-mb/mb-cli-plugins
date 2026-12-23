@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,9 +52,9 @@ type Record struct {
 	// name a later remove passes to dpkg, Format tells deb from pkg.
 	Package string `json:"package,omitempty"`
 	Format  string `json:"format,omitempty"`
-	// Formula is the brew formula. Preexisting marks a formula or a system
-	// package that was installed before this plugin recorded it, so remove must
-	// leave it in place.
+	// Formula is the brew formula. Preexisting marks what was installed before
+	// this plugin recorded it. Remove leaves a formula or a system package in
+	// place; with scope user, Links are the plain files that were there.
 	Formula     string `json:"formula,omitempty"`
 	Preexisting bool   `json:"preexisting,omitempty"`
 	// Companion marks one that was installed along with another software, not
@@ -219,8 +220,8 @@ func validBinLink(b BinLink) error {
 
 // Activate points Bin/<bin.Name> at the version directory for every bin. It is
 // all-or-nothing on validation: no destination is touched unless all of them
-// are free or already ours.
-func (l Layout) Activate(name, version string, bins []BinLink) error {
+// are free, already ours or in replace, the plain files the caller took over.
+func (l Layout) Activate(name, version string, bins []BinLink, replace ...string) error {
 	dir, err := l.VersionDir(name, version)
 	if err != nil {
 		return err
@@ -242,7 +243,7 @@ func (l Layout) Activate(name, version string, bins []BinLink) error {
 		} else if err != nil {
 			return err
 		}
-		if ok, _ := l.ours(dest); !ok {
+		if ok, _ := l.ours(dest); !ok && !slices.Contains(replace, dest) {
 			return &ForeignFileError{Path: dest}
 		}
 	}

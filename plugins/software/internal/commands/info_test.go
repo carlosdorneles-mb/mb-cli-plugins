@@ -149,8 +149,8 @@ func TestCompareOutside(t *testing.T) {
 		{"12.40.4", "11.119.3", 1},
 		{"2.1.357", "2.1.352", 1},
 	} {
-		if got := compareOutside(c.have, c.target); got != c.want {
-			t.Errorf("compareOutside(%q, %q) = %d, want %d", c.have, c.target, got, c.want)
+		if got := catalog.CompareInstalled(c.have, c.target); got != c.want {
+			t.Errorf("catalog.CompareInstalled(%q, %q) = %d, want %d", c.have, c.target, got, c.want)
 		}
 	}
 }

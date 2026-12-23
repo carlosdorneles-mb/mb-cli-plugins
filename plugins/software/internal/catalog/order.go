@@ -37,3 +37,36 @@ func chunk(s string) (head, rest string) {
 	}
 	return s[:i], s[i:]
 }
+
+// CompareInstalled orders have, a version read from the system, against
+// target: negative when it is behind, positive when it is ahead. What a
+// packager adds, a Debian epoch ("1:4.99") or a build ("4.99.0-245822"), does
+// not count.
+func CompareInstalled(have, target string) int {
+	if have == "" {
+		return 0
+	}
+	if _, v, ok := strings.Cut(have, ":"); ok {
+		have = v
+	}
+	have, target = releaseOf(have), releaseOf(target)
+	switch {
+	case VersionLess(have, target):
+		return -1
+	case VersionLess(target, have):
+		return 1
+	}
+	return 0
+}
+
+// releaseOf keeps the release numbers only, with 2.9.0 as 2.9: some tools
+// print the short form.
+func releaseOf(v string) string {
+	if i := strings.IndexAny(v, "-+~"); i > 0 {
+		v = v[:i]
+	}
+	for strings.HasSuffix(v, ".0") {
+		v = strings.TrimSuffix(v, ".0")
+	}
+	return v
+}

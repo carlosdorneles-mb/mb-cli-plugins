@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"software/internal/catalog"
@@ -110,6 +111,7 @@ func (s *Service) removeUser(name string, rec store.Record, st store.State) erro
 	if err := s.checkRecordPaths(name, rec, st); err != nil {
 		return err
 	}
+	originals := s.OriginalFiles(rec)
 	for _, l := range rec.Links {
 		owner, _, err := s.ownerOf(l)
 		switch {
@@ -117,6 +119,7 @@ func (s *Service) removeUser(name string, rec store.Record, st store.State) erro
 			continue
 		case err != nil:
 			return err
+		case slices.Contains(originals, l):
 		case owner != name:
 			s.log("warn", "Left in place: not a link this plugin made for "+name, "path", l)
 			continue
@@ -141,6 +144,9 @@ func (s *Service) removeUser(name string, rec store.Record, st store.State) erro
 			return err
 		}
 	}
+	if isLoose(rec) {
+		return nil // nothing was installed, so a folder there is not ours
+	}
 	return s.Layout.RemoveAll(name)
 }
 
@@ -160,6 +166,11 @@ func (s *Service) checkRecordPaths(name string, rec store.Record, st store.State
 	for _, l := range rec.Links {
 		if !directChild(s.Layout.Bin, l) {
 			return refuse("link", l)
+		}
+		// These are files, not links that lead to their owner, so only a
+		// command of this software counts.
+		if bins := s.catalogBins(name); isLoose(rec) && len(bins) > 0 && !bins[filepath.Base(l)] {
+			return refuse("file", l)
 		}
 	}
 	for _, d := range rec.Desktop {

@@ -64,38 +64,6 @@ const (
 	statusVersionGone = "version not in catalog"
 )
 
-// compareOutside orders have, a version read from the system, against target:
-// negative when it is behind, positive when it is ahead. What a packager adds,
-// a Debian epoch ("1:4.99") or a build ("4.99.0-245822"), does not count.
-func compareOutside(have, target string) int {
-	if have == "" {
-		return 0
-	}
-	if _, v, ok := strings.Cut(have, ":"); ok {
-		have = v
-	}
-	have, target = releaseOf(have), releaseOf(target)
-	switch {
-	case catalog.VersionLess(have, target):
-		return -1
-	case catalog.VersionLess(target, have):
-		return 1
-	}
-	return 0
-}
-
-// releaseOf keeps the release numbers only, with 2.9.0 as 2.9: some tools
-// print the short form.
-func releaseOf(v string) string {
-	if i := strings.IndexAny(v, "-+~"); i > 0 {
-		v = v[:i]
-	}
-	for strings.HasSuffix(v, ".0") {
-		v = strings.TrimSuffix(v, ".0")
-	}
-	return v
-}
-
 // state is a software on this machine. version is the installed one, by this
 // plugin or not; by says who installed it, "mb" or "outside", and is empty
 // when nobody did; outside is where a copy this plugin did not install is.
@@ -153,6 +121,56 @@ func (s state) systemPackage() string {
 	return name
 }
 
+// loose reports whether the copy from outside is plain files in the folder and
+// under the names this plugin would link, so that it can take their place.
+func (s state) loose(e Env, name string) bool {
+	return s.version != "" && slices.Contains(e.Svc.LooseFiles(name), s.outside)
+}
+
+// adopt records the copy from outside that s describes. ok is false when it is
+// not one this plugin can manage.
+func (s state) adopt(e Env, name string) (res installer.Result, ok bool, err error) {
+	if pkg := s.systemPackage(); pkg != "" && s.version != "" {
+		res, err = e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version}, s.status == statusOutsideOld)
+		return res, true, err
+	}
+	if s.loose(e, name) {
+		res, err = e.Svc.AdoptFiles(name, s.version)
+		return res, true, err
+	}
+	return res, false, nil
+}
+
+// adoptLoose records the loose files of those of names that have them, which
+// changes nothing on the machine. What cannot be recorded now stays as it is.
+func adoptLoose(ctx context.Context, e Env, names []string) error {
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return err
+	}
+	var adopted []string
+	for _, name := range names {
+		if _, installed := st.Records[name]; installed || len(e.Svc.LooseFiles(name)) == 0 {
+			continue
+		}
+		res, _, err := ownState(ctx, e, st, e.Svc.Catalog[name]).adopt(e, name)
+		if err != nil {
+			e.log("debug", err.Error())
+		}
+		if res.Adopted {
+			adopted = append(adopted, name)
+		}
+	}
+	sayAdopted(e, adopted)
+	return nil
+}
+
+func sayAdopted(e Env, names []string) {
+	if len(names) > 0 {
+		e.log("info", "Now managed by mb: "+strings.Join(names, ", "))
+	}
+}
+
 // unlisted keeps the software out of the lists while it is not on the machine.
 func unlisted(sw catalog.Software) bool { return sw.Hidden || sw.UpdateOnly }
 
@@ -186,7 +204,7 @@ func ownState(ctx context.Context, e Env, st store.State, sw catalog.Software) s
 	if !installed {
 		if found := e.Svc.FoundOutside(ctx, sw, target, e.Getenv); found.Where != "" {
 			s.version, s.status, s.by, s.outside = found.Version, statusOutside, "outside", found.Where
-			if c := compareOutside(found.Version, target); c < 0 {
+			if c := catalog.CompareInstalled(found.Version, target); c < 0 {
 				s.status = statusOutsideOld
 			} else if c > 0 {
 				s.status = statusOutsideNew
@@ -194,12 +212,16 @@ func ownState(ctx context.Context, e Env, st store.State, sw catalog.Software) s
 			return s
 		}
 	}
-	// apt may have moved the package on since the record was made.
-	if live := e.Svc.Live(ctx, rec); live.Version != rec.Version {
+	// apt, or the updater of the software itself, may have moved it on since
+	// the record was made.
+	live, have := e.Svc.Live(ctx, rec)
+	if live.Version != rec.Version {
 		rec, s.version = live, live.Version
+	}
+	if rec.Format == "" && have != "" && e.Svc.RevokedVersion(sw.Name, have) == "" {
+		s.version = have // a loose file, newer than the catalog or not
 	} else if rec.Scope == "system" && rec.Format == "deb" && !rec.Pinned {
-		have := e.Svc.PackageVersion(ctx, rec.Package)
-		if c := compareOutside(have, target); have != "" && c >= 0 && compareOutside(have, rec.Version) > 0 {
+		if c := catalog.CompareInstalled(have, target); have != "" && c >= 0 && catalog.CompareInstalled(have, rec.Version) > 0 {
 			rec.Version, s.version = target, target
 			if c > 0 {
 				s.version = have

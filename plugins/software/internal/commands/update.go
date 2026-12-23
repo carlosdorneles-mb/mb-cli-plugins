@@ -39,6 +39,9 @@ func Update(ctx context.Context, e Env, args []string) error {
 }
 
 func updateAll(ctx context.Context, e Env) error {
+	if err := adoptLoose(ctx, e, sortedNames(e.Svc.Catalog)); err != nil {
+		return err
+	}
 	st, err := e.Svc.Layout.LoadState()
 	if err != nil {
 		return err
@@ -91,7 +94,7 @@ func toMove(ctx context.Context, e Env, st store.State) int {
 		if _, runs := e.Svc.Catalog[name].RecommendedFor(e.Svc.CurrentHost()); !runs {
 			continue
 		}
-		rec = e.Svc.Live(ctx, rec)
+		rec, _ = e.Svc.Live(ctx, rec)
 		if force || e.Svc.UpdateTarget(name, rec, force) != rec.Version {
 			n++
 		}
@@ -211,6 +214,14 @@ func takeOver(ctx context.Context, e Env, name string, report func(installer.Res
 	switch {
 	case s.by == "":
 		return from, false, nil
+	case s.loose(e, name):
+		res, err := e.Svc.AdoptFiles(name, s.version)
+		behind := s.status == statusOutsideOld || e.Svc.RevokedVersion(name, s.version) != ""
+		if err != nil || behind || s.status == statusOutside && e.Getenv("MB_FLAG_FORCE") == "1" {
+			return from, false, err // recorded, so the update goes on from it
+		}
+		report(res)
+		return from, true, nil
 	case pkg == "":
 		return from, false, fmt.Errorf("%s was installed outside mb (%s); update it with the tool that installed it", name, s.outside)
 	case s.version == "":

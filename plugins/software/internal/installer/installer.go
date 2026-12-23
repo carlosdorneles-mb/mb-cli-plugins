@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"software/internal/catalog"
@@ -168,7 +169,19 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	if had && prev.Version == p.version && !req.Force && s.intact(dir, p, prev) {
+	// Whatever is under Opt is this plugin's only after an install of its own.
+	owned := had && !isLoose(prev)
+	if had && !owned {
+		var have string
+		prev, have = s.Live(ctx, prev)
+		if have != "" && prev.Version == p.version && !req.Force && !req.Pin {
+			if catalog.CompareInstalled(have, p.version) > 0 {
+				res.Reason = "the system has " + have
+			}
+			return res, nil
+		}
+	}
+	if owned && prev.Version == p.version && !req.Force && s.intact(dir, p, prev) {
 		return s.keepVersion(st, prev, req, res)
 	}
 
@@ -176,15 +189,15 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 	if err := plainDirOrAbsent(optName); err != nil {
 		return res, err
 	}
-	if !had {
+	if !owned {
 		if err := unclaimedOptDir(optName); err != nil {
 			return res, err
 		}
 	}
-	if err := s.checkLinks(name, p.bins, had); err != nil {
+	if err := s.checkLinks(name, p.bins, owned, s.OriginalFiles(prev)); err != nil {
 		return res, err
 	}
-	if err := s.checkApp(p, prev, had); err != nil {
+	if err := s.checkApp(p, prev, owned); err != nil {
 		return res, err
 	}
 
@@ -202,7 +215,7 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	app, err := s.placeApp(p, optName, staging, prev, had)
+	app, err := s.placeApp(p, optName, staging, prev, owned)
 	if err != nil {
 		desk.undo()
 		return res, err
@@ -218,7 +231,7 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 		app.undo()
 		return res, err
 	}
-	swap, err := s.swapIn(name, p, optName, staging, dir)
+	swap, err := s.swapIn(name, p, optName, staging, dir, s.OriginalFiles(prev))
 	if err != nil {
 		desk.undo()
 		app.undo()
@@ -232,7 +245,7 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 		links = append(links, filepath.Join(s.Layout.Bin, b.Name))
 	}
 	previous := prev.Previous
-	if had && prev.Version != p.version {
+	if owned && prev.Version != p.version {
 		previous = prev.Version
 	}
 	st.Records[name] = store.Record{
@@ -547,10 +560,14 @@ func (s *Service) ownerOf(dest string) (owner, target string, err error) {
 // store counts any link into Opt as its own, which would let one software
 // take over another's command, so a link into Opt/<other> is refused here.
 // A link into Opt/<name> is ours only when name has a record (had): without
-// one, the person made it, for a tool they put there by hand.
-func (s *Service) checkLinks(name string, bins []store.BinLink, had bool) error {
+// one, the person made it, for a tool they put there by hand. originals are the
+// recorded files that the links may replace.
+func (s *Service) checkLinks(name string, bins []store.BinLink, had bool, originals []string) error {
 	for _, b := range bins {
 		dest := filepath.Join(s.Layout.Bin, b.Name)
+		if slices.Contains(originals, dest) {
+			continue
+		}
 		owner, target, err := s.ownerOf(dest)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -720,19 +737,29 @@ type versionSwap struct {
 	links      []linkWas
 }
 
-// linkWas is a path in Bin and what it linked to before, "" when nothing.
-type linkWas struct{ path, target string }
+// linkWas is a path in Bin and what it linked to before, "" when nothing. A
+// plain file that was there is kept at aside until commit.
+type linkWas struct{ path, target, aside string }
 
 // swapIn renames staging to dir and activates the links. A folder already at
 // dir (reinstall, or a leftover) is moved aside and kept until commit, so
 // undo can restore it; a crash leaves it as Opt/<name>/.replaced-*, which the
-// next Prune removes.
-func (s *Service) swapIn(name string, p plan, optName, staging, dir string) (*versionSwap, error) {
+// next Prune removes. originals are the plain files the links replace.
+func (s *Service) swapIn(name string, p plan, optName, staging, dir string, originals []string) (*versionSwap, error) {
 	v := &versionSwap{dir: dir}
 	for _, b := range p.bins {
 		l := linkWas{path: filepath.Join(s.Layout.Bin, b.Name)}
 		// An error means no link there; Activate refuses anything else.
 		l.target, _ = os.Readlink(l.path)
+		if slices.Contains(originals, l.path) {
+			// A second name for the file: the command never goes missing.
+			l.aside = filepath.Join(s.Layout.Bin, "."+b.Name+".mb-replaced")
+			_ = os.Remove(l.aside) // left by a crash
+			if err := os.Link(l.path, l.aside); err != nil {
+				v.commit()
+				return nil, err
+			}
+		}
 		v.links = append(v.links, l)
 	}
 	if _, err := os.Lstat(dir); err == nil {
@@ -751,7 +778,7 @@ func (s *Service) swapIn(name string, p plan, optName, staging, dir string) (*ve
 		v.undo()
 		return nil, err
 	}
-	if err := s.Layout.Activate(name, p.version, p.bins); err != nil {
+	if err := s.Layout.Activate(name, p.version, p.bins, originals...); err != nil {
 		v.undo()
 		return nil, fmt.Errorf("%s %s: %w", name, p.version, err)
 	}
@@ -761,6 +788,11 @@ func (s *Service) swapIn(name string, p plan, optName, staging, dir string) (*ve
 // undo points every link back and restores the previous folder.
 func (v *versionSwap) undo() {
 	for _, l := range v.links {
+		if l.aside != "" {
+			_ = os.Rename(l.aside, l.path)
+			_ = os.Remove(l.aside) // Rename keeps both names of the same file
+			continue
+		}
 		now, err := os.Readlink(l.path)
 		if err != nil || now == l.target || !strings.HasPrefix(now, v.dir+string(filepath.Separator)) {
 			continue // not a link this swap changed
@@ -777,8 +809,13 @@ func (v *versionSwap) undo() {
 	}
 }
 
-// commit deletes the folder the replaced version was kept in.
+// commit deletes what was kept of the replaced version.
 func (v *versionSwap) commit() {
+	for _, l := range v.links {
+		if l.aside != "" {
+			_ = os.Remove(l.aside)
+		}
+	}
 	if v.aside != "" {
 		_ = os.RemoveAll(filepath.Dir(v.aside))
 	}
