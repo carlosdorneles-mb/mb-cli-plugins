@@ -51,6 +51,7 @@ Exemplo com o `jq`, de `1.8.2` para uma versão `X.Y.Z`:
    | `podman` | no Ubuntu, a versão é a do pacote, com o limite `os` de cada Ubuntu; o `recommended` do software é a versão do macOS |
    | `podman-desktop` | `bin` (`podman-desktop-<versão>-x64/podman-desktop`; no arm64, `-arm64`) |
    | `vscode` | o commit na `url` e, no `.deb`, o número depois da versão |
+   | `docker-cli` | as três versões: a do pacote de cada Ubuntu, com o limite `os`, e a do brew, que precisa ser a atual da fórmula. O `recommended` é a do Ubuntu mais novo |
    | `docker-desktop` | o número do build na `url`, em todas as plataformas |
    | `poetry` | só a versão: `source: uv` não tem `url` nem `sha256` |
 
@@ -138,6 +139,7 @@ O `make catalog-hash` diz o hash do que **você** baixou. A conferência só val
 | `bruno`, `dbeaver`, `flameshot`, `goenv`, `jq`, `mockoon`, `podman` (macOS), `podman-desktop`, `uv` | `digest` do arquivo no release do GitHub (comando abaixo) |
 | `claude-code` | `<versão>/manifest.json`, na mesma pasta base da `url` |
 | `claude-desktop` | [`Packages` do repositório apt](https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages); para arm64, troque `binary-amd64` por `binary-arm64` |
+| `docker-cli` (Ubuntu) | [`Packages` do repositório apt da Docker](https://download.docker.com/linux/ubuntu/dists/noble/stable/binary-amd64/Packages), pacote `docker-ce-cli`; troque `noble` por `resolute` no 26.04 e `binary-amd64` por `binary-arm64` para arm64 |
 | `docker-desktop` | `checksums.txt`, na mesma pasta de cada `url` |
 | `google-chrome` | [`Packages` do repositório apt](https://dl.google.com/linux/chrome/deb/dists/stable/main/binary-amd64/Packages), pacote `google-chrome-stable`; para arm64, troque `binary-amd64` por `binary-arm64` |
 | `1password` | [`Packages` do repositório apt](https://downloads.1password.com/linux/debian/amd64/dists/stable/main/binary-amd64/Packages), pacote `1password` |

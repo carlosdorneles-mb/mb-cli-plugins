@@ -1,0 +1,48 @@
+name: docker-cli
+description: Docker command-line client only (the docker command, without an engine)
+homepage: https://docs.docker.com/reference/cli/docker/
+version_command: [docker, --version]
+kind: cli
+# Ubuntu gets the official Docker package of its own release. For macOS Docker
+# publishes no hash of the standalone client, so it gets the brew formula.
+recommended: 29.10.2-1~ubuntu.26.04~resolute
+versions:
+  29.10.2-1~ubuntu.26.04~resolute:
+    source: url
+    os:
+      ubuntu: "26.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://download.docker.com/linux/ubuntu/dists/resolute/pool/stable/amd64/docker-ce-cli_29.10.2-1~ubuntu.26.04~resolute_amd64.deb
+        sha256: f36f02441bb0e0f32e96a8cc7fb342ad079911242c7cd2d59d1aa7e3990a6d05
+        format: deb
+        scope: system
+      linux/arm64:
+        url: https://download.docker.com/linux/ubuntu/dists/resolute/pool/stable/arm64/docker-ce-cli_29.10.2-1~ubuntu.26.04~resolute_arm64.deb
+        sha256: f86f7938534fc45f8d0335ad3e14f189845138d25371b5a5ffc6e9df6ebd3591
+        format: deb
+        scope: system
+  29.10.2-1~ubuntu.24.04~noble:
+    source: url
+    os:
+      ubuntu: "24.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce-cli_29.10.2-1~ubuntu.24.04~noble_amd64.deb
+        sha256: 343ce3454629bf143d9a5f7adf0ada035e0cedfd77fd27c84fa0365fcfac4ff8
+        format: deb
+        scope: system
+      linux/arm64:
+        url: https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/arm64/docker-ce-cli_29.10.2-1~ubuntu.24.04~noble_arm64.deb
+        sha256: 6c73ce9cf392101d20807ad6540070dfcf63c658e5f268f8338ceec6dee4741c
+        format: deb
+        scope: system
+  29.10.2:
+    source: brew
+    formula: docker
+    verify:
+      type: brew

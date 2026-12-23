@@ -196,9 +196,10 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 		}
 		preexisting = preexisting || !had && s.installedPackage(ctx, pkg) != ""
 		args := []string{"apt-get", "install", "-y"}
-		if preexisting {
-			// The person's own packages may count on the version that is
-			// there, and -y alone would let apt remove them.
+		if !had || preexisting {
+			// -y alone would let apt remove the person's own packages: the
+			// ones that conflict with a new package (docker.io and
+			// docker-ce-cli) or count on the version that is there.
 			args = append(args, "--no-remove")
 		}
 		if have := s.newerInstalled(ctx, pkg, p.version); have != "" {

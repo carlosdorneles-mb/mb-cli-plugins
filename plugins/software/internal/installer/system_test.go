@@ -117,10 +117,11 @@ func TestInstallSystem_Deb_RunsAptGetInstall(t *testing.T) {
 		t.Fatalf("sudo calls = %v", calls)
 	}
 	c := calls[0]
-	if len(c.Args) != 5 || strings.Join(c.Args[:3], " ") != "-n apt-get install" || c.Args[3] != "-y" {
+	// --no-remove: a new package must not take out one it conflicts with.
+	if len(c.Args) != 6 || strings.Join(c.Args[:5], " ") != "-n apt-get install -y --no-remove" {
 		t.Fatalf("args = %v", c.Args)
 	}
-	deb := c.Args[4]
+	deb := c.Args[5]
 	if !filepath.IsAbs(deb) || !strings.HasPrefix(deb, "/tmp/mb-software-") || strings.HasPrefix(deb, "-") {
 		t.Fatalf("deb arg = %q, want an absolute /tmp path", deb)
 	}
@@ -339,7 +340,7 @@ func TestInstallSystem_PrivilegedFailure_NoRecordNoWorkdir(t *testing.T) {
 	if _, ok := f.record(); ok {
 		t.Error("state has a record")
 	}
-	deb := f.sudoCalls()[0].Args[4]
+	deb := f.sudoCalls()[0].Args[5]
 	if _, err := os.Stat(filepath.Dir(deb)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("work dir %s was left behind", filepath.Dir(deb))
 	}
