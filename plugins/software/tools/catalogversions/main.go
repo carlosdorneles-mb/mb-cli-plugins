@@ -1,6 +1,10 @@
-// Command catalogoutdated compares the version the catalog recommends with the
-// newest one each vendor publishes. It only reads: updating the catalog stays
-// a reviewed edit. Usage: go run ./tools/catalogoutdated <catalog-dir>
+// Command catalogversions keeps the catalog up with its vendors, for whoever
+// maintains it:
+//
+//	go run ./tools/catalogversions <catalog-dir>          compare the versions
+//	go run ./tools/catalogversions <catalog-dir> <name>   update one software
+//
+// Updating only edits the YAML. Publishing it stays a reviewed change.
 package main
 
 import (
@@ -78,8 +82,16 @@ func (c *client) run(ctx context.Context, ch check) row {
 }
 
 func run(ctx context.Context, args []string, c *client, stdout, stderr io.Writer) int {
+	if len(args) == 2 {
+		if err := update(ctx, c, args[0], args[1], stdout); err != nil {
+			fmt.Fprintln(stderr, "error:", err)
+			fmt.Fprintln(stderr, "nothing was changed")
+			return 1
+		}
+		return 0
+	}
 	if len(args) != 1 {
-		fmt.Fprintln(stderr, "usage: catalogoutdated <catalog-dir>")
+		fmt.Fprintln(stderr, "usage: catalogversions <catalog-dir> [software]")
 		return 1
 	}
 	cat, err := catalog.Load(os.DirFS(args[0]))

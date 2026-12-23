@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -140,36 +138,54 @@ func pypiLatest(pkg string) latestFunc {
 	}
 }
 
-// aptLatest is the newest version of the package in the index. The index keeps
-// the old ones too, in no promised order.
 func aptLatest(up catalog.Upstream) latestFunc {
 	return func(ctx context.Context, c *client) (string, error) {
-		data, err := c.get(ctx, up.Apt)
+		pkgs, err := aptPackages(ctx, c, up.Apt, up.Package)
 		if err != nil {
 			return "", err
 		}
-		var pkg string
 		var versions []string
-		sc := bufio.NewScanner(bytes.NewReader(data))
-		sc.Buffer(nil, maxBody)
-		for sc.Scan() {
-			line := sc.Text()
-			if line == "" {
-				pkg = ""
-			} else if v, ok := strings.CutPrefix(line, "Package: "); ok {
-				pkg = v
-			} else if v, ok := strings.CutPrefix(line, "Version: "); ok && pkg == up.Package {
-				versions = append(versions, withoutEpoch(v))
-			}
-		}
-		if err := sc.Err(); err != nil {
-			return "", err
-		}
-		if len(versions) == 0 {
-			return "", fmt.Errorf("no package %s in %s", up.Package, up.Apt)
+		for _, p := range pkgs {
+			versions = append(versions, p.version)
 		}
 		return newestOf(versions)
 	}
+}
+
+type aptPackage struct{ version, file, sha256 string }
+
+// aptPackages lists every version of pkg in a Packages index, at least one.
+// The index keeps the old ones too, in no promised order.
+func aptPackages(ctx context.Context, c *client, index, pkg string) ([]aptPackage, error) {
+	data, err := c.get(ctx, index)
+	if err != nil {
+		return nil, err
+	}
+	var found []aptPackage
+	for entry := range strings.SplitSeq(string(data), "\n\n") {
+		var name string
+		var p aptPackage
+		for line := range strings.Lines(entry) {
+			key, value, _ := strings.Cut(strings.TrimSpace(line), ": ")
+			switch key {
+			case "Package":
+				name = value
+			case "Version":
+				p.version = withoutEpoch(value)
+			case "Filename":
+				p.file = strings.TrimPrefix(value, "./")
+			case "SHA256":
+				p.sha256 = value
+			}
+		}
+		if name == pkg {
+			found = append(found, p)
+		}
+	}
+	if len(found) == 0 {
+		return nil, fmt.Errorf("no package %s in %s", pkg, index)
+	}
+	return found, nil
 }
 
 // client asks the vendors, each address only once: the Docker index alone

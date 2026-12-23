@@ -3,7 +3,7 @@ MB ?= mb
 MARKETPLACE := $(shell awk '$$1 == "name:" {print $$2; exit}' marketplace.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help new dev link unlink build status validate tags release catalog-hash catalog-outdated
+.PHONY: help new dev link unlink build status validate tags release catalog-hash catalog-outdated catalog-update
 
 # help lists every target that has a "## description" on its line, in file order, under the "##@ Group"
 # headings. Color only on a terminal and without NO_COLOR (https://no-color.org).
@@ -68,3 +68,6 @@ catalog-hash: ## Print the sha256 of a download for the software catalog: make c
 
 catalog-outdated: ## Compare the versions of the software catalog with the ones the vendors publish
 	@$(MAKE) --no-print-directory -C plugins/software catalog-outdated
+
+catalog-update: ## Move a software of the catalog to its newest version: make catalog-update NAME=<software>
+	@$(MAKE) --no-print-directory -C plugins/software catalog-update NAME="$(NAME)"

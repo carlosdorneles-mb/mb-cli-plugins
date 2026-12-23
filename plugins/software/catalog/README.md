@@ -66,9 +66,23 @@ De onde vem a versão mais nova:
   ```
 
   Com uma versão por Ubuntu, use o índice do Ubuntu da versão `recommended`. Só ela é comparada.
-- **Outro fabricante:** acrescente a consulta dele em `tools/catalogoutdated/vendors.go`.
+- **Outro fabricante:** acrescente a consulta dele em `tools/catalogversions/vendors.go`.
 
 ## Atualizar a versão
+
+```sh
+make catalog-update NAME=jq
+```
+
+O comando põe a versão mais nova no lugar da atual: troca a versão, as `url`, os `sha256` e o `recommended`, e mantém o resto do arquivo, inclusive os comentários. Antes de gravar, ele baixa **todos** os arquivos e compara com o hash que o fabricante publica. Se um não bater, nada muda.
+
+- **Depois dele:** revise o `git diff` e siga [Validar e publicar](#validar-e-publicar), com o teste de instalação. Ele não confere se o conteúdo do pacote mudou, como o caminho em `bin`.
+- **`postman`:** o fabricante só publica o SHA-1. O comando confere o download com ele e grava o `sha256` do arquivo conferido.
+- **`docker-cli`, `docker-engine` e `containerd`:** troca a versão de cada Ubuntu. Atualize os três juntos.
+- **`mysql`, `nvm`, `psql`, `pyenv` e os pacotes de Ubuntu do `podman`:** ele recusa, porque não acha um hash publicado para conferir. Faça à mão.
+- **Para manter a versão antiga** ao lado da nova, faça à mão.
+
+### À mão
 
 Exemplo com o `jq`, de `1.8.2` para uma versão `X.Y.Z`:
 
@@ -200,6 +214,7 @@ O `make catalog-hash` diz o hash do que **você** baixou. A conferência só val
 | `jetbrains-toolbox` | a própria `url` com `.sha256` no fim; a versão atual está em `https://data.services.jetbrains.com/products/releases?code=TBA&latest=true&type=release`, campo `build` |
 | `podman` (Ubuntu) | campo `SHA256` do pacote `podman` no `Packages.xz` do Ubuntu, em `http://archive.ubuntu.com/ubuntu/dists/<série>/universe/binary-amd64/` (`<série>-updates` para as atualizações); para arm64, `http://ports.ubuntu.com/ubuntu-ports/dists/<série>/universe/binary-arm64/` |
 | `psql` e `mysql` (Ubuntu) | como no `podman`, trocando `universe` por `main`; os pacotes são `postgresql-client-<maior>` e `mysql-client-core` (`mysql-client-core-8.0` no 24.04) |
+| `postman` | só SHA-1: `https://dl.pstmn.io/changelog?channel=stable&platform=<plataforma>`, campo `hash` da versão. A plataforma é o fim da `url` (`linux64`, `osx_arm64`). Confira o download com `sha1sum` e grave o `sha256` do mesmo arquivo |
 | `redis-cli` (Ubuntu) | [`Packages` do repositório apt da Redis](https://packages.redis.io/deb/dists/noble/main/binary-amd64/Packages), pacote `redis-tools`; para arm64, troque `binary-amd64` por `binary-arm64` |
 | `vscode` | `https://update.code.visualstudio.com/api/versions/<versão>/<plataforma>/stable`, campo `sha256hash`; a resposta também traz a `url` a usar. Plataformas: `linux-deb-x64`, `linux-deb-arm64`, `darwin`, `darwin-arm64` |
 
