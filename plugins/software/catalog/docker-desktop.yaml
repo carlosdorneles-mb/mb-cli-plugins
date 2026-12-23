@@ -2,6 +2,27 @@ name: docker-desktop
 description: Docker Desktop (on Linux, system-wide; needs the Docker apt repository)
 homepage: https://www.docker.com/products/docker-desktop/
 kind: app
+setup:
+  after_update:
+    # The package replaces the files and leaves the old version running.
+    - run:
+        - sh
+        - -c
+        - >-
+          if docker desktop status 2>/dev/null | grep -Eq "^Status +(running|starting|paused)";
+          then docker desktop stop --timeout 120 && docker desktop start --timeout 180;
+          fi
+      description: Close and reopen Docker Desktop if it is open, which stops the running containers
+      os: linux
+    - run:
+        - sh
+        - -c
+        - >-
+          if docker desktop status 2>/dev/null | grep -Eq "^Status +(running|starting|paused)";
+          then docker desktop stop --timeout 120 && open "$HOME/Applications/Docker.app";
+          fi
+      description: Close and reopen Docker Desktop if it is open, which stops the running containers
+      os: macos
 recommended: 4.103.0
 versions:
   4.103.0:
