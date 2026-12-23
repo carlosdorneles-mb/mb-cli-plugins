@@ -6,7 +6,7 @@ O comportamento para quem usa está no [`README.md`](README.md), e como mexer no
 
 ## Visão geral
 
-Plugin em Go que instala, atualiza e remove softwares homologados. O `mb` roda `run/<comando>.sh`, que executa `bin/software-<os>-<arch>`. O binário lê `catalog/*.yaml` a cada execução: mudança em YAML não pede compilação, mudança em Go pede.
+Plugin em Go que instala, atualiza e remove softwares homologados. O `mb` roda `run/<comando>.sh`, que executa `bin/software-<os>-<arch>`. O binário lê `catalog/<pasta>/*.yaml` a cada execução: mudança em YAML não pede compilação, mudança em Go pede.
 
 ```
 main.go              monta o Service e o Env, despacha o comando e decide o código de saída

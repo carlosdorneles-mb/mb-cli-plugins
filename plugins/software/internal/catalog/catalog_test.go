@@ -48,6 +48,10 @@ func TestLoad_OneFilePerSoftware(t *testing.T) {
 		{"ok", fstest.MapFS{"kubectl.yaml": {Data: []byte(good)}}, ""},
 		{"name mismatch", fstest.MapFS{"kubectl.yaml": {Data: []byte(strings.Replace(good, "name: kubectl", "name: other", 1))}}, "kubectl.yaml"},
 		{"ignores non yaml", fstest.MapFS{"kubectl.yaml": {Data: []byte(good)}, "README.md": {Data: []byte("x")}}, ""},
+		{"in a folder", fstest.MapFS{"tools/kubectl.yaml": {Data: []byte(good)}}, ""},
+		{"name mismatch in a folder", fstest.MapFS{"tools/other.yaml": {Data: []byte(good)}}, "tools/other.yaml: name"},
+		{"same name twice", fstest.MapFS{"a/kubectl.yaml": {Data: []byte(good)}, "b/kubectl.yaml": {Data: []byte(good)}}, `b/kubectl.yaml: "kubectl" is already in a/kubectl.yaml`},
+		{"too deep", fstest.MapFS{"a/b/kubectl.yaml": {Data: []byte(good)}}, "a/b/kubectl.yaml: only one level"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -387,7 +391,7 @@ func TestShippedCatalogIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	files, err := filepath.Glob(filepath.Join(dir, "*", "*.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

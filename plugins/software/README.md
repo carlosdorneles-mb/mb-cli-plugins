@@ -410,14 +410,14 @@ Tudo na pasta da pessoa, sem `sudo`:
 
    Saída: `<sha256>  <url>`. Na raiz do repositório o mesmo alvo existe e delega para o plugin.
 3. Confira o hash contra o que o fabricante publica (`checksums.txt`, `sha256sum.txt`, arquivo `.sha256` ou o `digest` do asset no GitHub). Se não bater, pare e investigue. Se o fabricante não publica nada para conferir, registre isso na revisão do PR.
-4. Crie `catalog/<software>.yaml` (o nome do arquivo é igual ao campo `name`) ou acrescente a versão nova em `versions` e mude `recommended`. Para tirar uma versão de circulação, marque `revoked: true`; ela não pode ser a recomendada. Não apague a versão do arquivo por motivo de segurança: quem a fixou continuaria nela, porque o `update` só ignora a fixação de versão revogada.
+4. Crie `catalog/<pasta>/<software>.yaml` (o nome do arquivo é igual ao campo `name`) ou acrescente a versão nova em `versions` e mude `recommended`. Para tirar uma versão de circulação, marque `revoked: true`; ela não pode ser a recomendada. Não apague a versão do arquivo por motivo de segurança: quem a fixou continuaria nela, porque o `update` só ignora a fixação de versão revogada.
 5. Rode `make catalog-check` na pasta do plugin (o teste `TestShippedCatalogIsValid` valida a pasta `catalog/` inteira) e `make validate` na raiz. O `make release`, que o CI roda antes de criar a tag, roda o `catalog-check` primeiro: um catálogo inválido nunca chega a uma tag.
 6. Suba o `version` em `manifest.yaml`: toda mudança em qualquer arquivo do plugin, catálogo incluso, sobe a versão; o `make validate` falha sem isso.
 7. Instale numa máquina de teste (`HOME` e `MB_PLUGIN_DATA` temporários servem) com `mb software install <software>` e `mb software remove <software>`.
 
 ## Formato do catálogo
 
-Um arquivo `catalog/<software>.yaml` por software. Campo desconhecido é erro.
+Um arquivo `catalog/<pasta>/<software>.yaml` por software. A pasta só organiza os arquivos (veja [Pastas](catalog/README.md#pastas)): o nome do software é único no catálogo todo. Campo desconhecido é erro.
 
 ```yaml
 name: jq                         # igual ao nome do arquivo; minúsculas, números e hífen
@@ -569,7 +569,7 @@ Cada passo tem:
 - **Comando de outro software do catálogo** só se ele for complemento, e o do próprio software só enquanto está instalado (tabela acima). O `make catalog-check` recusa os demais casos.
 - **Nome ou caminho completo.** Caminho completo pede `os`, e caminho relativo é recusado. Use o caminho quando o instalador põe o comando numa pasta que o terminal atual ainda não tem no `PATH`, como o `.pkg` do `podman`.
 - **Script:** use `[sh, -c, ...]` com o texto em bloco `>-`, que vira uma linha só, e comece com `set -e`. Para achar a pasta do app, siga o link: `readlink -f "$HOME/.local/bin/<comando>"`. Ela muda a cada versão: não a grave em nenhum arquivo.
-- **O que o `setup` cria, o `setup` apaga.** O `remove` não conhece esses arquivos: declare o `after_remove`. Exemplo completo, de atalho no menu: `postman.yaml`.
+- **O que o `setup` cria, o `setup` apaga.** O `remove` não conhece esses arquivos: declare o `after_remove`. Exemplo completo, de atalho no menu: `api/postman.yaml`.
 - Os passos de um momento rodam em ordem e param na primeira falha.
 - Software com `init` é uma função de shell: o `setup` não consegue rodá-lo.
 - `before_remove` que apaga dados da pessoa precisa dizer isso na `description`.

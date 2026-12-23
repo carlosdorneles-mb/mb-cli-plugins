@@ -1,6 +1,6 @@
 # Catálogo de softwares
 
-Cada arquivo `<software>.yaml` desta pasta é um software que o `mb software install` oferece. O plugin só lê `*.yaml`: este README não entra no catálogo.
+Cada arquivo `<pasta>/<software>.yaml` daqui é um software que o `mb software install` oferece. O plugin só lê `*.yaml`: este README não entra no catálogo.
 
 Aqui está o passo a passo de manutenção. A tabela completa de campos fica em [Formato do catálogo](../README.md#formato-do-catálogo).
 
@@ -16,6 +16,22 @@ Aqui está o passo a passo de manutenção. A tabela completa de campos fica em 
 
 Os comandos `make` abaixo rodam na raiz do repositório, salvo indicação.
 
+## Pastas
+
+As pastas existem só para achar os arquivos: não aparecem em nenhum comando, e mover um arquivo de pasta não muda nada para quem já instalou.
+
+| Pasta | O que vai nela |
+|---|---|
+| `ai/` | Assistentes de IA |
+| `api/` | Clientes e simuladores de API |
+| `containers/` | Docker, Podman e o que eles usam |
+| `databases/` | Clientes de banco de dados |
+| `editors/` | Editores e IDEs |
+| `languages/` | Versões e pacotes de linguagens |
+| `utilities/` | O que não cabe nas outras |
+
+O nome do software é único no catálogo todo, mesmo em pastas diferentes. Só vale um nível de pasta: um YAML mais fundo é erro. Para criar uma pasta, basta pôr um arquivo nela e acrescentar a linha nesta tabela.
+
 ## Atualizar a versão
 
 Exemplo com o `jq`, de `1.8.2` para uma versão `X.Y.Z`:
@@ -27,7 +43,7 @@ Exemplo com o `jq`, de `1.8.2` para uma versão `X.Y.Z`:
    ```
 
 2. Compare com o hash que o fabricante publica (veja [Onde conferir o hash](#onde-conferir-o-hash)). Se não bater, pare e investigue.
-3. No `jq.yaml`, copie o bloco da versão atual dentro de `versions`, troque a versão, as `url` e os `sha256`, e aponte `recommended` para a nova:
+3. No `utilities/jq.yaml`, copie o bloco da versão atual dentro de `versions`, troque a versão, as `url` e os `sha256`, e aponte `recommended` para a nova:
 
    ```yaml
    recommended: X.Y.Z
@@ -69,17 +85,17 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
 
    | O download é | Copie |
    |---|---|
-   | Um executável solto | `jq.yaml` |
-   | Um executável solto que o instalador oficial guarda por versão (campo `versions_dir`) | `claude-code.yaml` |
-   | `.tar.gz` com executáveis | `uv.yaml` |
-   | App: `.deb` no Linux e `.dmg` no macOS | `dbeaver.yaml` |
-   | App: `.zip` com `.app` no macOS | `vscode.yaml` |
-   | `.deb` instalado para todos, com `sudo` | `claude-desktop.yaml` |
-   | `.deb` dentro de um `.zip` | `claude-desktop.yaml`, com o campo `inner` |
-   | Script carregado pelo shell (campo `init`) | `nvm.yaml` |
-   | Ferramenta Python do PyPI | `poetry.yaml` |
+   | Um executável solto | `utilities/jq.yaml` |
+   | Um executável solto que o instalador oficial guarda por versão (campo `versions_dir`) | `ai/claude-code.yaml` |
+   | `.tar.gz` com executáveis | `languages/uv.yaml` |
+   | App: `.deb` no Linux e `.dmg` no macOS | `databases/dbeaver.yaml` |
+   | App: `.zip` com `.app` no macOS | `editors/vscode.yaml` |
+   | `.deb` instalado para todos, com `sudo` | `ai/claude-desktop.yaml` |
+   | `.deb` dentro de um `.zip` | `ai/claude-desktop.yaml`, com o campo `inner` |
+   | Script carregado pelo shell (campo `init`) | `languages/nvm.yaml` |
+   | Ferramenta Python do PyPI | `languages/poetry.yaml` |
 
-3. Salve como `<software>.yaml`. O nome do arquivo e o campo `name` são iguais: letras minúsculas, números e hífen, sem começar por hífen.
+3. Salve como `<software>.yaml`, na [pasta](#pastas) do assunto. O nome do arquivo e o campo `name` são iguais: letras minúsculas, números e hífen, sem começar por hífen.
 4. Escreva a `description` em inglês, curta, e o `homepage` com o site oficial: os dois aparecem no `mb software info`.
 5. Ajuste os demais campos conforme o [Formato do catálogo](../README.md#formato-do-catálogo) e preencha `bin` com o caminho do executável **dentro** do pacote. Para descobrir, liste o conteúdo:
 
@@ -94,9 +110,9 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
    - `version_command`: o comando que mostra a versão sem abrir janela (`[code, --version]`). Dispensável com `verify.type: command`, que já serve para isso.
    - `flatpak`: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`), se ele é distribuído por lá.
 7. Preencha, se for o caso:
-   - `verify`: confere a versão do que foi baixado. Fica na versão ou, se os formatos mudam entre os sistemas, em cada artefato: `dpkg` no `.deb`, `plist` no `.dmg` e no `.zip` com `app`, `command` no executável que mostra a versão sem abrir janela (exemplo: `dbeaver.yaml`).
-   - `companions`: outros softwares do catálogo de que ele depende (exemplo: `podman-desktop.yaml`). Veja [Declarar complementos](../README.md#declarar-complementos).
-   - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplos: `podman.yaml` e, com script, `postman.yaml`). Por padrão, o plugin pergunta antes de rodar; `ask: false` dispensa a pergunta. Veja [Declarar configuração](../README.md#declarar-configuração).
+   - `verify`: confere a versão do que foi baixado. Fica na versão ou, se os formatos mudam entre os sistemas, em cada artefato: `dpkg` no `.deb`, `plist` no `.dmg` e no `.zip` com `app`, `command` no executável que mostra a versão sem abrir janela (exemplo: `databases/dbeaver.yaml`).
+   - `companions`: outros softwares do catálogo de que ele depende (exemplo: `containers/podman-desktop.yaml`). Veja [Declarar complementos](../README.md#declarar-complementos).
+   - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplos: `containers/podman.yaml` e, com script, `api/postman.yaml`). Por padrão, o plugin pergunta antes de rodar; `ask: false` dispensa a pergunta. Veja [Declarar configuração](../README.md#declarar-configuração).
    - Os dois podem ficar também numa versão ou num artefato, quando mudam entre eles. Veja [Por versão ou por plataforma](../README.md#por-versão-ou-por-plataforma).
    - `hidden: true`: é só uma peça de outro e não faz sentido sozinho.
    - `update_only: true`: já vem instalado nas máquinas, e o plugin só deve atualizar. Exige `.deb` de escopo `system`. Veja [Atualizar uma cópia de fora](../README.md#atualizar-uma-cópia-de-fora).
@@ -108,7 +124,7 @@ Declare só as plataformas que têm download: `linux/amd64`, `linux/arm64`, `dar
 
 ### Só para Linux ou só para macOS
 
-Não há um campo para isso: vale o que está em `artifacts`. Para um software só de macOS, declare apenas as chaves `darwin/*`; só de Linux, apenas as `linux/*` (como no `claude-desktop.yaml`).
+Não há um campo para isso: vale o que está em `artifacts`. Para um software só de macOS, declare apenas as chaves `darwin/*`; só de Linux, apenas as `linux/*` (como no `ai/claude-desktop.yaml`).
 
 No outro sistema, o software não aparece no `mb software list`, a menos que já esteja instalado. O `mb software list --all` mostra todos, com o status `unavailable`.
 

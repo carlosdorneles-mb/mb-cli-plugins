@@ -149,35 +149,55 @@ const ShareDir = "~/.local/share/"
 // version. It is stricter than ValidVersion, since the folder is not only mb's.
 func VersionFile(name string) bool { return versionFileRe.MatchString(name) && ValidVersion(name) }
 
-// Load reads every *.yaml in the root of fsys. The file name without the
-// extension must equal the software name, so lookups by name are unambiguous.
+// Load reads every *.yaml in the root of fsys and in its folders, one level
+// down. A folder only groups files for whoever edits them. The file name
+// without the extension must equal the software name and be the only one in the
+// catalog, so lookups by name are unambiguous.
 func Load(fsys fs.FS) (map[string]Software, error) {
-	entries, err := fs.ReadDir(fsys, ".")
+	files, err := yamlFiles(fsys)
 	if err != nil {
 		return nil, fmt.Errorf("read catalog: %w", err)
 	}
 	out := make(map[string]Software)
-	for _, e := range entries {
-		if e.IsDir() || path.Ext(e.Name()) != ".yaml" {
-			continue
-		}
-		data, err := fs.ReadFile(fsys, e.Name())
+	from := make(map[string]string)
+	for _, file := range files {
+		data, err := fs.ReadFile(fsys, file)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", e.Name(), err)
+			return nil, fmt.Errorf("read %s: %w", file, err)
 		}
 		var s Software
 		dec := yaml.NewDecoder(bytes.NewReader(data))
 		dec.KnownFields(true)
 		if err := dec.Decode(&s); err != nil && !errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("%s: %w", e.Name(), err)
+			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		want := strings.TrimSuffix(e.Name(), ".yaml")
+		want := strings.TrimSuffix(path.Base(file), ".yaml")
 		if s.Name != want {
-			return nil, fmt.Errorf("%s: name %q must equal the file name %q", e.Name(), s.Name, want)
+			return nil, fmt.Errorf("%s: name %q must equal the file name %q", file, s.Name, want)
 		}
-		out[s.Name] = s
+		if other, dup := from[s.Name]; dup {
+			return nil, fmt.Errorf("%s: %q is already in %s", file, s.Name, other)
+		}
+		out[s.Name], from[s.Name] = s, file
 	}
 	return out, nil
+}
+
+// yamlFiles lists the catalog files. One deeper than a folder is an error:
+// ignored, its software would just be missing.
+func yamlFiles(fsys fs.FS) ([]string, error) {
+	var files []string
+	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || path.Ext(p) != ".yaml" {
+			return err
+		}
+		if strings.Count(p, "/") > 1 {
+			return fmt.Errorf("%s: only one level of folders is allowed", p)
+		}
+		files = append(files, p)
+		return nil
+	})
+	return files, err
 }
 
 var (
