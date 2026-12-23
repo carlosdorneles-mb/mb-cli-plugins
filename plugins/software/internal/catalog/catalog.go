@@ -34,12 +34,15 @@ func Current() Platform {
 // Init is the script the shell loads the software from, for a tool that is a
 // shell function and has no executable to link.
 type Artifact struct {
-	URL    string   `yaml:"url"`
-	SHA256 string   `yaml:"sha256"`
-	Format string   `yaml:"format"`
-	Bin    []string `yaml:"bin"`
-	App    string   `yaml:"app"`
-	Init   string   `yaml:"init"`
+	URL    string `yaml:"url"`
+	SHA256 string `yaml:"sha256"`
+	Format string `yaml:"format"`
+	// Inner is the path of the .deb inside the .zip that URL downloads, for a
+	// release that only has it zipped. SHA256 is still that of the download.
+	Inner string   `yaml:"inner"`
+	Bin   []string `yaml:"bin"`
+	App   string   `yaml:"app"`
+	Init  string   `yaml:"init"`
 	// EnvLinks names, per variable of Env, the package files to link into the
 	// folder it holds, for a tool that looks for its own files there.
 	EnvLinks map[string][]string `yaml:"env_links"`
@@ -369,6 +372,9 @@ func validateVersion(s Software, scope string, v Version) []error {
 			checkVerify(func(format string, x ...any) { add("artifact "+p+": "+format, x...) }, a.Verify)
 			if why := s.verifyMisfit(v.VerifyFor(a), a); why != "" {
 				add("artifact %s: %s", p, why)
+			}
+			if a.Inner != "" && (a.Format != "deb" || !validRelPath(a.Inner)) {
+				add("artifact %s: inner is only valid for deb, and is the path of the .deb inside the zip", p)
 			}
 			switch {
 			case a.Format == "binary" && len(a.Bin) != 1:

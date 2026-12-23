@@ -232,6 +232,22 @@ func TestValidate_PkgRequiresSystemScope(t *testing.T) {
 	}
 }
 
+func TestValidate_Inner(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		format, inner string
+		ok            bool
+	}{{"deb", "dist/x.deb", true}, {"deb", "../x.deb", false}, {"zip", "x.deb", false}} {
+		s := goodSoftware()
+		s.Versions["1.30.0"] = Version{Source: "url", Artifacts: map[Platform]Artifact{
+			"linux/amd64": {URL: "https://example.com/x.zip", SHA256: testSHA, Format: c.format, Inner: c.inner},
+		}}
+		if got := !hasErr(Validate(s), "inner is only valid"); got != c.ok {
+			t.Errorf("%s with inner %q: valid = %v", c.format, c.inner, got)
+		}
+	}
+}
+
 func TestValidate_RejectsPathLikeNames(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"../x", "a/b", "A", "", "-x", "a b"} {

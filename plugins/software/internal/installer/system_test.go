@@ -1,6 +1,8 @@
 package installer
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -137,6 +139,50 @@ func TestInstallSystem_Deb_RunsAptGetInstall(t *testing.T) {
 	}
 	if _, err := os.Lstat(f.layout.Bin); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("bin dir touched: %v", err)
+	}
+}
+
+func TestInstallSystem_DebInsideZip(t *testing.T) {
+	t.Parallel()
+	for _, inner := range []string{"dist/tool.deb", "missing.deb"} {
+		f := newFixture(t)
+		f.addSystem("deb", "1.0.0", false)
+		var buf bytes.Buffer
+		w := zip.NewWriter(&buf)
+		for _, n := range []string{"tool.deb.sha256sum", "dist/tool.deb"} {
+			m, err := w.Create(n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = m.Write([]byte("content of " + n))
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		a := f.sw.Versions["1.0.0"].Artifacts[testPlat]
+		a.URL, a.SHA256, a.Inner = f.serveFile("tool.zip", route{body: buf.Bytes()}), sum(buf.Bytes()), inner
+		f.sw.Versions["1.0.0"].Artifacts[testPlat] = a
+
+		hook, installed := f.runner.hook, ""
+		f.runner.hook = func(c verify.Cmd) (string, bool, error) {
+			if c.Name == "sudo" {
+				b, err := os.ReadFile(c.Args[len(c.Args)-1])
+				installed = string(b)
+				return "", true, err
+			}
+			return hook(c)
+		}
+		_, err := f.install(Request{Name: "tool"})
+		if inner == "missing.deb" {
+			if err == nil || !strings.Contains(err.Error(), `no file "missing.deb"`) {
+				t.Errorf("err = %v", err)
+			}
+			f.assertNoSystemInstall()
+			continue
+		}
+		if err != nil || installed != "content of dist/tool.deb" {
+			t.Errorf("err = %v, installed = %q", err, installed)
+		}
 	}
 }
 

@@ -119,7 +119,12 @@ func (s *Service) download(ctx context.Context, dir, name string, p plan) (fetch
 	if s.Progress != nil {
 		progress = func(done, total int64) { s.Progress(name, "downloading", done, total) }
 	}
-	return fetch.Fetch(ctx, client, dir, p.art.URL, p.art.SHA256, progress)
+	file, err := fetch.Fetch(ctx, client, dir, p.art.URL, p.art.SHA256, progress)
+	if err != nil || p.art.Inner == "" {
+		return file, err
+	}
+	file.Path, err = extract.ZipMember(file.Path, p.art.Inner, filepath.Join(dir, "inner"))
+	return file, err
 }
 
 // Install installs req.Name at the requested version and links its

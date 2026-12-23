@@ -3,51 +3,30 @@ description: Screenshot tool with annotations
 homepage: https://flameshot.org
 flatpak: org.flameshot.Flameshot
 kind: app
-setup:
-  after_install:
-    # The AppImage carries its own menu entry and icon.
-    - run:
-        - sh
-        - -c
-        - >-
-          set -e;
-          d="${XDG_DATA_HOME:-$HOME/.local/share}";
-          mkdir -p "$d/applications" "$d/icons";
-          app="$HOME/.local/bin/flameshot";
-          icon=usr/share/icons/hicolor/scalable/apps/org.flameshot.Flameshot.svg;
-          t="$(mktemp -d)";
-          cd "$t";
-          "$app" --appimage-extract org.flameshot.Flameshot.desktop > /dev/null;
-          "$app" --appimage-extract "$icon" > /dev/null;
-          cp "squashfs-root/$icon" "$d/icons/flameshot.svg";
-          sed -e "s|^Exec=flameshot|Exec=\"$app\"|" -e "s|^Icon=.*|Icon=$d/icons/flameshot.svg|"
-          squashfs-root/org.flameshot.Flameshot.desktop > "$d/applications/flameshot.desktop";
-          rm -r "$t"
-      description: Add the app to the applications menu
-      os: linux
-  after_remove:
-    - run:
-        - sh
-        - -c
-        - >-
-          d="${XDG_DATA_HOME:-$HOME/.local/share}";
-          rm -f "$d/applications/flameshot.desktop" "$d/icons/flameshot.svg"
-      description: Take the app out of the applications menu
-      os: linux
 recommended: 15.0.0
 versions:
   15.0.0:
     source: github
+    os:
+      ubuntu: ">=24.04"
     artifacts:
-      # The release has Ubuntu packages only inside a .zip, and no arm64 AppImage.
+      # The 24.04 package asks for the same dependencies as the 26.04 one.
       linux/amd64:
-        url: https://github.com/flameshot-org/flameshot/releases/download/v15.0.0/Flameshot-15.0.0.x86_64.AppImage
-        sha256: d84d44e5394ca3949d067b11bb2d94fafb6df51120e020598418ca1cc3ec3de2
-        format: binary
-        bin: [flameshot]
+        url: https://github.com/flameshot-org/flameshot/releases/download/v15.0.0/flameshot-v15.0.0%2Bgit0.f4f2e4e-artifact-ubuntu-24.04-amd64.zip
+        sha256: 5c3c3a9e58f47bbe984d7c83fc0633415488d8c27edd637a5d2297c0d726b8eb
+        format: deb
+        inner: flameshot-15.0.0-1.ubuntu-24.04.amd64.deb
+        scope: system
         verify:
-          type: command
-          bin: flameshot
+          type: dpkg
+      linux/arm64:
+        url: https://github.com/flameshot-org/flameshot/releases/download/v15.0.0/flameshot-v15.0.0%2Bgit0.f4f2e4e-artifact-ubuntu-24.04-arm64.zip
+        sha256: d60ec36840a9cb31614ae18c340041e48df0914e6aa60ea61fa9f008de3bcd52
+        format: deb
+        inner: flameshot-15.0.0-1.ubuntu-24.04.arm64.deb
+        scope: system
+        verify:
+          type: dpkg
       darwin/amd64:
         url: https://github.com/flameshot-org/flameshot/releases/download/v15.0.0/Flameshot-15.0.0-macos-intel.dmg
         sha256: bb3ba6c0f556c32051795d7007409e4d5ec2d810adb6c4e6e58498eeb1b51204

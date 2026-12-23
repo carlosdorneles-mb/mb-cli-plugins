@@ -167,6 +167,36 @@ func (x *extractor) zip(src string) error {
 	return nil
 }
 
+// ZipMember extracts the file name of the zip src, and nothing else, into
+// dstDir under its base name, and returns its path.
+func ZipMember(src, name, dstDir string) (string, error) {
+	r, err := zip.OpenReader(src)
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	for _, f := range r.File {
+		if f.Name != name || !f.Mode().IsRegular() {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return "", err
+		}
+		defer rc.Close()
+		if err := os.MkdirAll(dstDir, 0o755); err != nil {
+			return "", err
+		}
+		x := &extractor{root: dstDir, lim: defaultLimits}
+		rel, err := cleanRel(filepath.Base(name))
+		if err != nil {
+			return "", err
+		}
+		return x.abs(rel), x.file(rel, 0o644, rc)
+	}
+	return "", fmt.Errorf("the zip has no file %q", name)
+}
+
 func (x *extractor) zipFile(rel string, f *zip.File) error {
 	rc, err := f.Open()
 	if err != nil {
