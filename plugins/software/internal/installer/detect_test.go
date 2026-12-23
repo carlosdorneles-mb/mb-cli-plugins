@@ -92,6 +92,8 @@ func TestFoundOutside(t *testing.T) {
 		{"absent", linux, entry("uv", "cli", linux, catalog.Artifact{Bin: []string{"uv"}}), Outside{}},
 		{"own leftover link", linux, entry("own", "cli", linux, catalog.Artifact{Bin: []string{"own"}}), Outside{}},
 		{"package", linux, entry("desk", "app", linux, catalog.Artifact{Format: "deb", Scope: "system"}), Outside{"package desk", "4.98.0-1"}},
+		{"package named by the file", linux, entry("other", "cli", linux, catalog.Artifact{URL: "https://example.com/+files/desk_1.0+ds-2_amd64.deb", Format: "deb", Scope: "system"}), Outside{"package desk", "4.98.0-1"}},
+		{"file not named as Debian does", linux, entry("desk", "app", linux, catalog.Artifact{URL: "https://example.com/other-amd64.deb", Format: "deb", Scope: "system"}), Outside{"package desk", "4.98.0-1"}},
 		{"no package", linux, entry("other", "app", linux, catalog.Artifact{Format: "deb", Scope: "system"}), Outside{}},
 		{"app", mac, entry("tool", "app", mac, catalog.Artifact{Format: "dmg", App: "Tool"}), Outside{filepath.Join(home, "Applications/Tool.app"), "7.0"}},
 		{"no app", mac, entry("gone", "app", mac, catalog.Artifact{Format: "dmg", App: "Surely Not Installed"}), Outside{}},

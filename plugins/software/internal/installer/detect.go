@@ -50,7 +50,12 @@ func (s *Service) foundNative(ctx context.Context, sw catalog.Software, version 
 		}
 		return Outside{}
 	case sw.ScopeFor(version, s.CurrentPlatform()) == "system":
-		return s.foundPackage(ctx, sw.Name)
+		for _, name := range []string{debPackage(art.URL), sw.Name} {
+			if found := s.foundPackage(ctx, name); found.Where != "" {
+				return found
+			}
+		}
+		return Outside{}
 	}
 	where := s.foundCommand(sw.Name, append(slices.Clone(ver.Bin), art.Bin...))
 	if name, ok := strings.CutPrefix(where, "/snap/bin/"); ok {
@@ -162,10 +167,19 @@ func (s *Service) foundCommand(name string, bins []string) string {
 	return ""
 }
 
-// foundPackage takes the software name for the Debian package name: the
-// catalog does not know the real one before the download.
+// debPackage takes the package name from a file named as Debian does,
+// <package>_<version>_<arch>.deb. Vendors that name the file otherwise get "",
+// and the software name is the guess left: only the download has the real one.
+func debPackage(url string) string {
+	file, ok := strings.CutSuffix(path.Base(url), ".deb")
+	if parts := strings.Split(file, "_"); ok && len(parts) == 3 {
+		return parts[0]
+	}
+	return ""
+}
+
 func (s *Service) foundPackage(ctx context.Context, name string) Outside {
-	if !s.onLinux() {
+	if name == "" || !s.onLinux() {
 		return Outside{}
 	}
 	out, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg-query", Args: []string{"-W", "-f=${db:Status-Status} ${Version}", name}})

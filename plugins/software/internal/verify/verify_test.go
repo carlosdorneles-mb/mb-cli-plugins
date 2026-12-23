@@ -194,9 +194,9 @@ func TestMatches_TrimsLeadingV(t *testing.T) {
 	}
 }
 
-func TestCheck_Dpkg_IgnoresThePackagerRevision(t *testing.T) {
+func TestCheck_Dpkg_IgnoresThePackagerRevisionAndEpoch(t *testing.T) {
 	t.Parallel()
-	for found, ok := range map[string]bool{"1.2.3-245822": true, "1.2.30": false, "1.2.3.1-1": false} {
+	for found, ok := range map[string]bool{"1.2.3-245822": true, "6:1.2.3-1~noble1": true, "6:1.2.3": true, "6:1.2.4": false, "1.2.30": false, "1.2.3.1-1": false} {
 		err := Check(context.Background(), &fakeRunner{stdout: found + "\n"}, catalog.Verify{Type: "dpkg"}, Target{Deb: "/tmp/a.deb"}, "", "pkg", "1.2.3")
 		if (err == nil) != ok {
 			t.Errorf("%s: err = %v", found, err)

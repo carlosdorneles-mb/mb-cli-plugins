@@ -108,6 +108,11 @@ func Check(ctx context.Context, r Runner, v catalog.Verify, t Target, formula, p
 		if found = strings.TrimSpace(out); found == "" {
 			return noVersion(out)
 		}
+		// Debian's epoch (6:8.12.2) only orders packages, and a catalog version
+		// cannot carry one.
+		if _, rest, ok := strings.Cut(found, ":"); ok {
+			found = rest
+		}
 		// The revision a packager adds is not part of the vendor's version.
 		if strings.HasPrefix(found, want+"-") {
 			return nil
