@@ -37,7 +37,7 @@ func runUpdate(t *testing.T, name, text string, pages map[string]string) (after 
 	}
 	_, c := newFakeNet(pages)
 	var out, errOut bytes.Buffer
-	code = run(context.Background(), []string{dir, name}, c, &out, &errOut)
+	code = run(context.Background(), []string{"update", dir, name}, c, &out, &errOut)
 	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -185,11 +185,11 @@ func TestDownload_ChecksSHA1WhenThatIsAllThereIs(t *testing.T) {
 	t.Parallel()
 	_, c := newFakeNet(map[string]string{"https://dl.example.com/x": "file"})
 	m := moved{newURL: "https://dl.example.com/x", published: published{sha1: sha1Hex("file")}}
-	if got, _, err := download(context.Background(), c.http, m); err != nil || got != sha("file") {
+	if got, _, err := download(context.Background(), c.http, m, nil); err != nil || got != sha("file") {
 		t.Errorf("got %s, %v", got, err)
 	}
 	m.published.sha1 = sha1Hex("other")
-	if got, again, err := download(context.Background(), c.http, m); err == nil || again || got != "" {
+	if got, again, err := download(context.Background(), c.http, m, nil); err == nil || again || got != "" {
 		t.Errorf("mismatch: got %q, again = %v, %v", got, again, err)
 	}
 }
@@ -199,5 +199,40 @@ func TestBump(t *testing.T) {
 	const in = "/1.8.2/1.8.2_x v1.8.2.tar.gz 11.8.2 1.8.20 1.8.2.1 3.1.8.2"
 	if got := bump(in, "1.8.2", "1.9.0"); got != "/1.9.0/1.9.0_x v1.9.0.tar.gz 11.8.2 1.8.20 1.8.2.1 3.1.8.2" {
 		t.Errorf("got %s", got)
+	}
+}
+
+func TestUpdateAll_OneThatFailsDoesNotStopTheOthers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name+".yaml"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(dir, name+".yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	noHash := strings.ReplaceAll(strings.Replace(toolYAML, "name: tool", "name: a-source", 1), "releases/download", "archive/refs")
+	current := strings.ReplaceAll(strings.Replace(toolYAML, "name: tool", "name: b-current", 1), "1.9.0", "1.10.0")
+	write("a-source", noHash)
+	write("b-current", current)
+	write("tool", toolYAML)
+
+	_, c := newFakeNet(toolPages(sha("new file")))
+	var out, errOut bytes.Buffer
+	code := run(context.Background(), []string{"update", dir}, c, &out, &errOut)
+	if code != 1 || !strings.Contains(errOut.String(), "a-source was not changed: ") || strings.Contains(errOut.String(), "\ntool") {
+		t.Errorf("code = %d, stderr = %s", code, &errOut)
+	}
+	if read("a-source") != noHash || read("b-current") != current || !strings.Contains(read("tool"), "recommended: 1.10.0") {
+		t.Errorf("wrong files changed:\n%s", &out)
+	}
+	if !strings.Contains(out.String(), "SOFTWARE") || !strings.Contains(out.String(), "tool  1.9.0 -> 1.10.0") {
+		t.Errorf("stdout = %s", &out)
 	}
 }

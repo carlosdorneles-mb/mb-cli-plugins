@@ -30,7 +30,7 @@ tools/cataloghash/   sha256 de um download, para o catálogo
 | `make catalog-check` | plugin | Valida todos os YAMLs do catálogo |
 | `make catalog-hash URL=<url>` | plugin | Imprime o `sha256` de um download |
 | `make catalog-outdated` | plugin ou raiz | Compara o catálogo com a versão mais nova de cada fabricante. Usa a rede |
-| `make catalog-update NAME=<software>` | plugin ou raiz | Troca a versão no YAML, com o hash conferido. Usa a rede |
+| `make catalog-update [NAME=<software>]` | plugin ou raiz | Troca a versão no YAML, com o hash conferido; sem `NAME`, de todos os desatualizados. Usa a rede |
 | `make build` | raiz | Compila o binário desta máquina. Rode depois de mudar Go |
 | `make validate` | raiz | Confere o manifest e a versão do plugin |
 

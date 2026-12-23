@@ -69,5 +69,5 @@ catalog-hash: ## Print the sha256 of a download for the software catalog: make c
 catalog-outdated: ## Compare the versions of the software catalog with the ones the vendors publish
 	@$(MAKE) --no-print-directory -C plugins/software catalog-outdated
 
-catalog-update: ## Move a software of the catalog to its newest version: make catalog-update NAME=<software>
+catalog-update: ## Move the outdated software of the catalog to the newest versions, or only one: make catalog-update [NAME=<software>]
 	@$(MAKE) --no-print-directory -C plugins/software catalog-update NAME="$(NAME)"

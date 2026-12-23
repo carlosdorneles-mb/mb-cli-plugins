@@ -49,23 +49,9 @@ func update(ctx context.Context, c *client, dir, name string, out io.Writer) err
 	if !ok {
 		return fmt.Errorf("no software %s in the catalog", name)
 	}
-	var changes []change
-	for _, ch := range checksOf(map[string]catalog.Software{name: sw}) {
-		r := c.run(ctx, ch)
-		if r.err != nil {
-			return fmt.Errorf("%s: %w", r.source, r.err)
-		}
-		if r.status == byHand {
-			return fmt.Errorf("nothing here knows how to ask %s; update it by hand", r.source)
-		}
-		if r.status != outdated {
-			continue
-		}
-		more, err := changesFor(ctx, c, sw, ch, r.latest)
-		if err != nil {
-			return fmt.Errorf("%s %s: %w", name, r.latest, err)
-		}
-		changes = append(changes, more...)
+	changes, err := findChanges(ctx, c, sw)
+	if err != nil {
+		return err
 	}
 	if len(changes) == 0 {
 		fmt.Fprintf(out, "%s is already at the newest version\n", name)
@@ -100,6 +86,32 @@ func update(ctx context.Context, c *client, dir, name string, out io.Writer) err
 	}
 	fmt.Fprintf(out, "Review %s, run make catalog-check and test the install\n", file)
 	return nil
+}
+
+// findChanges asks the vendors for the new versions of sw and their hashes.
+func findChanges(ctx context.Context, c *client, sw catalog.Software) ([]change, error) {
+	defer c.progress.show(func() string {
+		return "Looking for the newest version of " + sw.Name + " and its published hashes"
+	})()
+	var changes []change
+	for _, ch := range checksOf(map[string]catalog.Software{sw.Name: sw}) {
+		r := c.run(ctx, ch)
+		if r.err != nil {
+			return nil, fmt.Errorf("%s: %w", r.source, r.err)
+		}
+		if r.status == byHand {
+			return nil, fmt.Errorf("nothing here knows how to ask %s; update it by hand", r.source)
+		}
+		if r.status != outdated {
+			continue
+		}
+		more, err := changesFor(ctx, c, sw, ch, r.latest)
+		if err != nil {
+			return nil, fmt.Errorf("%s %s: %w", sw.Name, r.latest, err)
+		}
+		changes = append(changes, more...)
+	}
+	return changes, nil
 }
 
 func fileOf(dir, name string) (string, error) {
@@ -152,46 +164,60 @@ func (c *client) verify(ctx context.Context, changes []change, out io.Writer) er
 	h := *c.http
 	h.Timeout = 0
 
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var errs []error
+	var files []*moved
 	for i := range changes {
 		for j := range changes[i].artifacts {
 			m := &changes[i].artifacts[j]
+			files = append(files, m)
 			fmt.Fprintf(out, "Downloading %s\n", m.newURL)
-			wg.Go(func() {
-				var err error
-				for try := 1; try <= tries; try++ {
-					var again bool
-					if m.downloadedSHA256, again, err = download(ctx, &h, *m); err == nil || !again {
-						break
-					}
-					select {
-					case <-ctx.Done():
-					case <-time.After(c.pause * time.Duration(try)):
-					}
-				}
-				if err != nil {
-					mu.Lock()
-					errs = append(errs, fmt.Errorf("%s: %w", m.platform, err))
-					mu.Unlock()
-				}
-			})
 		}
 	}
+	if len(files) == 0 { // brew and uv
+		return nil
+	}
+
+	moving := newTransfers(len(files))
+	stop := c.progress.show(moving.String)
+	var wg sync.WaitGroup
+	errs := make([]error, len(files))
+	for i, m := range files {
+		wg.Go(func() {
+			var err error
+			for try := 1; try <= tries; try++ {
+				var again bool
+				if m.downloadedSHA256, again, err = download(ctx, &h, *m, moving.at(i)); err == nil || !again {
+					break
+				}
+				select {
+				case <-ctx.Done():
+				case <-time.After(c.pause * time.Duration(try)):
+				}
+			}
+			if err != nil {
+				errs[i] = fmt.Errorf("%s: %w", m.platform, err)
+				return
+			}
+			moving.finish()
+		})
+	}
 	wg.Wait()
-	return errors.Join(errs...)
+	stop()
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "All %d files match the published hashes\n", len(files))
+	return nil
 }
 
 // download returns the sha256 of a file that matches what was published. A
 // mismatch is final: again is only for a download that did not complete.
-func download(ctx context.Context, h httpClient, m moved) (sha string, again bool, err error) {
+func download(ctx context.Context, h httpClient, m moved, progress func(done, total int64)) (sha string, again bool, err error) {
 	dir, err := fetch.NewWorkdir()
 	if err != nil {
 		return "", false, err
 	}
 	defer func() { _ = dir.Close() }()
-	f, err := fetch.Fetch(ctx, h, dir.Path(), m.newURL, "", nil)
+	f, err := fetch.Fetch(ctx, h, dir.Path(), m.newURL, "", progress)
 	if err != nil {
 		return "", ctx.Err() == nil, err
 	}

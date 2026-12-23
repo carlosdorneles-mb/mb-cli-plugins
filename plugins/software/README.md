@@ -684,7 +684,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
     make catalog-check        # valida a pasta catalog/
     make catalog-hash URL=... # sha256 de um download
     make catalog-outdated     # compara o catálogo com as versões dos fabricantes
-    make catalog-update NAME=... # troca a versão de um software no YAML
+    make catalog-update       # troca a versão dos desatualizados no YAML (NAME=... para um só)
     make release              # catalog-check e os binários em bin/ (linux e darwin, amd64 e arm64)
 
 Os comandos do manifest rodam `run/<comando>.sh`, que executa `bin/software-<os>-<arch>`. O comando oculto `binary` lista esses binários nas chaves `<os>/<arch>` do `run`: é isso que diz ao `mb` que eles são gerados pelo CI, então ficam fora da regra de subir a versão e o `mb plugins validate --release` exige os quatro na tag. Não apague esse comando. O `bin/` fica no `.gitignore` e nunca vai para a `main`.

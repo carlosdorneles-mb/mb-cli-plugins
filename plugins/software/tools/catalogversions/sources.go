@@ -193,6 +193,8 @@ func aptPackages(ctx context.Context, c *client, index, pkg string) ([]aptPackag
 type client struct {
 	http  *http.Client
 	pause time.Duration // before the second try; the third waits twice as long
+	// progress is nil in the tests.
+	progress *progress
 
 	mu   sync.Mutex
 	gets map[string]func() ([]byte, error)

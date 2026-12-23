@@ -186,7 +186,7 @@ func TestRun_ShowsWhatNeedsWorkFirst(t *testing.T) {
 	v, c := newFakeNet(testPages())
 	v.flaky = index // a failure that goes away is not reported
 	var out, errOut bytes.Buffer
-	if code := run(context.Background(), []string{writeCatalog(t)}, c, &out, &errOut); code != 0 {
+	if code := run(context.Background(), []string{"outdated", writeCatalog(t)}, c, &out, &errOut); code != 0 {
 		t.Fatalf("code = %d, stderr = %s", code, &errOut)
 	}
 	var names []string
@@ -210,11 +210,11 @@ func TestRun_AFailedSourceDoesNotHideTheOthers(t *testing.T) {
 	pages[index] = "503"
 	v, c := newFakeNet(pages)
 	var out, errOut bytes.Buffer
-	if code := run(context.Background(), []string{writeCatalog(t)}, c, &out, &errOut); code != 1 {
+	if code := run(context.Background(), []string{"outdated", writeCatalog(t)}, c, &out, &errOut); code != 1 {
 		t.Errorf("code = %d", code)
 	}
 	if !strings.Contains(out.String(), "outdated") || strings.Count(out.String(), failed) != 2 ||
-		!strings.Contains(errOut.String(), "error: d-thing: "+index+" answered Service Unavailable") {
+		!strings.Contains(errOut.String(), "d-thing: "+index+" answered Service Unavailable") {
 		t.Errorf("stdout:\n%s\nstderr:\n%s", &out, &errOut)
 	}
 	if v.asked[index] != tries {

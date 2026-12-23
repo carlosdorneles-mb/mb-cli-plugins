@@ -26,10 +26,9 @@ catalog-hash:
 # Compares each recommended version with the newest one the vendor publishes.
 # Exits 1 only when a source did not answer.
 catalog-outdated:
-	@go run ./tools/catalogversions catalog
+	@go run ./tools/catalogversions outdated catalog
 
-# Moves one software to the newest version, when every download matches the
-# hash the vendor publishes: make catalog-update NAME=jq
+# Moves one software to the newest version, or without NAME every outdated one,
+# when all its downloads match the hash the vendor publishes: make catalog-update NAME=jq
 catalog-update:
-	@test -n "$(NAME)" || { echo "usage: make catalog-update NAME=<software>" >&2; exit 2; }
-	@go run ./tools/catalogversions catalog "$(NAME)"
+	@go run ./tools/catalogversions update catalog $(if $(NAME),"$(NAME)")

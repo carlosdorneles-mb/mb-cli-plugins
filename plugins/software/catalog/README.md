@@ -71,8 +71,11 @@ De onde vem a versão mais nova:
 ## Atualizar a versão
 
 ```sh
-make catalog-update NAME=jq
+make catalog-update            # todos os desatualizados
+make catalog-update NAME=jq    # só um
 ```
+
+Sem `NAME`, ele mostra a tabela do `catalog-outdated` e atualiza um software por vez. Se um não puder ser atualizado, os outros seguem; o motivo aparece no fim, e o comando sai com erro. Pode levar vários minutos: alguns softwares passam de 1 GB de downloads. Uma linha mostra o andamento: quais fabricantes faltam responder, quantos MB já desceram e há quanto tempo.
 
 O comando põe a versão mais nova no lugar da atual: troca a versão, as `url`, os `sha256` e o `recommended`, e mantém o resto do arquivo, inclusive os comentários. Antes de gravar, ele baixa **todos** os arquivos e compara com o hash que o fabricante publica. Se um não bater, nada muda.
 
