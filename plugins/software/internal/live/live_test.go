@@ -50,3 +50,28 @@ func TestLine_LeavesNothingBehind(t *testing.T) {
 		t.Error("a nil line wraps the writer")
 	}
 }
+
+func TestLine_TogetherHasARowForEach(t *testing.T) {
+	t.Parallel()
+	var b bytes.Buffer
+	l := New(&b, false)
+	l.Together(3)
+	l.Show("jq", "downloading", 0, 0)
+	b.Reset()
+	l.Show("uv", "downloading", 0, 0)
+	const up = "\r\x1b[1A\x1b[J" // over the row of jq and the count
+	if got, want := b.String(), up+clearLine+noWrap+"  jq  downloading\r\n  uv  downloading\r\n  0 of 3 downloaded"+wrap; got != want {
+		t.Errorf("shown = %q, want %q", got, want)
+	}
+	b.Reset()
+	l.Show("jq", "", 0, 0)
+	if got, want := b.String(), "\r\x1b[2A\x1b[J"+clearLine+noWrap+"  uv  downloading\r\n  1 of 3 downloaded"+wrap; got != want {
+		t.Errorf("shown = %q, want %q", got, want)
+	}
+	b.Reset()
+	l.Together(0)
+	l.Clear()
+	if got := b.String(); got != up {
+		t.Errorf("end = %q, want %q", got, up)
+	}
+}

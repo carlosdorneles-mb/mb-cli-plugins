@@ -42,7 +42,13 @@ type Service struct {
 	// Progress shows the current step of a software in place of a log line for
 	// each. done and total are bytes: both 0 for a step without a size, and
 	// total negative for a download of unknown size. Nil keeps the log lines.
+	// Downloads made together call it from several goroutines, and with an empty
+	// step when one ends.
 	Progress func(name, step string, done, total int64)
+	// Together announces that n downloads go on at once, and 0 that they ended.
+	Together func(n int)
+
+	prefetched map[string]prefetched
 }
 
 // Request asks for one software. An empty Version means the one
@@ -111,24 +117,94 @@ func (s *Service) step(name, verb, rest string, attrs ...string) {
 	s.log(level, verb+" "+strong(name)+" "+rest, attrs...)
 }
 
+// download returns the file of p in dir, the one made ahead when there is one.
 func (s *Service) download(ctx context.Context, dir, name string, p plan) (fetch.File, error) {
-	client := s.HTTP
-	if client == nil {
-		client = fetch.NewClient()
+	file, ok, err := s.takePrefetched(dir, name, p)
+	if !ok {
+		s.sayDownload(name, p)
+		file, err = s.fetch(ctx, dir, name, p)
 	}
-	s.step(name, "Downloading", p.version)
-	// The long URL stays off the screen, unless --verbose.
-	s.log("debug", "Download source", "url", p.art.URL)
-	var progress func(done, total int64)
-	if s.Progress != nil {
-		progress = func(done, total int64) { s.Progress(name, "downloading", done, total) }
-	}
-	file, err := fetch.Fetch(ctx, client, dir, p.art.URL, p.art.SHA256, progress)
 	if err != nil || p.art.Inner == "" {
 		return file, err
 	}
 	file.Path, err = extract.ZipMember(file.Path, p.art.Inner, filepath.Join(dir, "inner"))
 	return file, err
+}
+
+func (s *Service) sayDownload(name string, p plan) {
+	s.step(name, "Downloading", p.version)
+	// The long URL stays off the screen, unless --verbose.
+	s.log("debug", "Download source", "url", p.art.URL)
+}
+
+func (s *Service) fetch(ctx context.Context, dir, name string, p plan) (fetch.File, error) {
+	client := s.HTTP
+	if client == nil {
+		client = fetch.NewClient()
+	}
+	var progress func(done, total int64)
+	if s.Progress != nil {
+		progress = func(done, total int64) { s.Progress(name, "downloading", done, total) }
+	}
+	return fetch.Fetch(ctx, client, dir, p.art.URL, p.art.SHA256, progress)
+}
+
+// userInstall is what an install in the home starts from. current says that
+// there is nothing to install, and reason why when it is not plain.
+type userInstall struct {
+	prev                store.Record
+	had, owned, current bool
+	reason              string
+	dir, optName        string
+}
+
+// checkUser finds what would stop an install in the home, or make it needless,
+// before anything is downloaded.
+func (s *Service) checkUser(ctx context.Context, req Request, p plan, st store.State) (u userInstall, err error) {
+	name := req.Name
+	u.prev, u.had = st.Records[name]
+	if u.had && u.prev.Scope == "system" {
+		return u, systemRecordError(name)
+	}
+	if u.had {
+		if err := sourceSwitchError(name, u.prev, p.ver.Source); err != nil {
+			return u, err
+		}
+	}
+	if u.dir, err = s.Layout.VersionDir(name, p.version); err != nil {
+		return u, err
+	}
+	// Whatever is under Opt is this plugin's only after an install of its own.
+	u.owned = u.had && !isLoose(u.prev)
+	if u.had && !u.owned {
+		var have string
+		u.prev, have = s.Live(ctx, u.prev)
+		if have != "" && u.prev.Version == p.version && !req.Force && !req.Pin {
+			if catalog.CompareInstalled(have, p.version) > 0 {
+				u.reason = "the system has " + have
+			}
+			u.current = true
+			return u, nil
+		}
+	}
+	if u.owned && u.prev.Version == p.version && !req.Force && s.intact(u.dir, p, u.prev) {
+		u.current = true
+		return u, nil
+	}
+
+	u.optName = filepath.Join(s.Layout.Opt, name)
+	if err := plainDirOrAbsent(u.optName); err != nil {
+		return u, err
+	}
+	if !u.owned {
+		if err := unclaimedOptDir(u.optName); err != nil {
+			return u, err
+		}
+	}
+	if err := s.checkLinks(name, p.bins, u.owned, s.OriginalFiles(u.prev)); err != nil {
+		return u, err
+	}
+	return u, s.checkApp(p, u.prev, u.owned)
 }
 
 // Install installs req.Name at the requested version and links its
@@ -157,50 +233,17 @@ func (s *Service) Install(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	prev, had := st.Records[name]
-	if had && prev.Scope == "system" {
-		return res, systemRecordError(name)
-	}
-	if had {
-		if err := sourceSwitchError(name, prev, p.ver.Source); err != nil {
-			return res, err
-		}
-	}
-	dir, err := s.Layout.VersionDir(name, p.version)
-	if err != nil {
+	u, err := s.checkUser(ctx, req, p, st)
+	switch {
+	case err != nil:
 		return res, err
+	case u.current && u.owned:
+		return s.keepVersion(st, u.prev, req, res)
+	case u.current:
+		res.Reason = u.reason
+		return res, nil
 	}
-	// Whatever is under Opt is this plugin's only after an install of its own.
-	owned := had && !isLoose(prev)
-	if had && !owned {
-		var have string
-		prev, have = s.Live(ctx, prev)
-		if have != "" && prev.Version == p.version && !req.Force && !req.Pin {
-			if catalog.CompareInstalled(have, p.version) > 0 {
-				res.Reason = "the system has " + have
-			}
-			return res, nil
-		}
-	}
-	if owned && prev.Version == p.version && !req.Force && s.intact(dir, p, prev) {
-		return s.keepVersion(st, prev, req, res)
-	}
-
-	optName := filepath.Join(s.Layout.Opt, name)
-	if err := plainDirOrAbsent(optName); err != nil {
-		return res, err
-	}
-	if !owned {
-		if err := unclaimedOptDir(optName); err != nil {
-			return res, err
-		}
-	}
-	if err := s.checkLinks(name, p.bins, owned, s.OriginalFiles(prev)); err != nil {
-		return res, err
-	}
-	if err := s.checkApp(p, prev, owned); err != nil {
-		return res, err
-	}
+	prev, had, owned, dir, optName := u.prev, u.had, u.owned, u.dir, u.optName
 
 	staging, err := s.stage(ctx, name, p, optName)
 	// After the rename below the path is gone, so this only cleans up failures.

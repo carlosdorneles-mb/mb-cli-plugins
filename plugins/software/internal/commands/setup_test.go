@@ -193,3 +193,30 @@ func TestSetup_NeverRunsForAPkgTheRemoveRefuses(t *testing.T) {
 		t.Error("want an error")
 	}
 }
+
+func TestSetup_UpdateAllAsksBeforeAnyDownload(t *testing.T) {
+	t.Parallel()
+	f, _ := withSetup(t, "")
+	ctx := context.Background()
+	if err := Install(ctx, f.withEnv(map[string]string{"MB_FLAG_YES": "1", "MB_FLAG_WITH_COMPANIONS": "1"}), []string{"tool"}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := f.svc.Layout.LoadState()
+	for name, rec := range st.Records {
+		rec.Version = "1.0"
+		st.Records[name] = rec
+	}
+	if err := f.svc.Layout.SaveState(st); err != nil {
+		t.Fatal(err)
+	}
+	e, asked := f.env(), 0
+	e.ConfirmYes = func(context.Context, string) error { asked++; return mbkit.ErrCanceled }
+	if err := Update(ctx, e, nil); !errors.Is(err, mbkit.ErrCanceled) || asked != 1 {
+		t.Errorf("err = %v, asked %d", err, asked)
+	}
+	for name, rec := range f.records(t) {
+		if rec.Version != "1.0" {
+			t.Errorf("%s moved to %s", name, rec.Version)
+		}
+	}
+}

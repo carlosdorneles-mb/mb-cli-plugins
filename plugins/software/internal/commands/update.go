@@ -31,7 +31,7 @@ func Update(ctx context.Context, e Env, args []string) error {
 		return errors.New("usage: update [<software>] [--force]")
 	}
 	if len(args) == 1 {
-		return update(ctx, e, args[0], nil, func(_ string, r installer.Result, err error) {
+		return update(ctx, e, args[0], updatePlan{}, func(_ string, r installer.Result, err error) {
 			if err == nil || r.Changed {
 				printResult(e, r)
 			}
@@ -61,7 +61,12 @@ func updateAll(ctx context.Context, e Env) error {
 	}
 
 	changes := toMove(ctx, e, st)
-	leave, err := sudoForUpdate(ctx, e, changes, outside)
+	plan, going, err := planUpdate(ctx, e, st, changes, outside)
+	if err != nil {
+		return err
+	}
+	release, err := e.Svc.Prefetch(ctx, going)
+	defer release()
 	if err != nil {
 		return err
 	}
@@ -71,20 +76,14 @@ func updateAll(ctx context.Context, e Env) error {
 	for _, name := range slices.Concat(sortedNames(st.Records), outside, sortedNames(fresh)) {
 		t.width = max(t.width, len(name))
 	}
-	moving := len(outside)
-	for _, c := range changes {
-		if reason, err := leave(c.name); reason == "" && err == nil {
-			moving++
-		}
-	}
-	e.Live.Expect(moving)
+	e.Live.Expect(len(going))
 	var errs []error
 	for i, name := range names {
 		if i == 0 && len(st.Records) == 0 {
 			continue
 		}
 		failed := t.failed
-		err := update(ctx, e, name, leave, t.add)
+		err := update(ctx, e, name, plan, t.add)
 		if errors.Is(err, mbkit.ErrCanceled) || ctx.Err() != nil {
 			return err
 		}
@@ -99,6 +98,72 @@ func updateAll(ctx context.Context, e Env) error {
 		errs = append(errs, err)
 	}
 	return t.finish(errs)
+}
+
+// updatePlan is what was settled before an update of everything.
+type updatePlan struct {
+	// skipped need sudo and the person left them out; denied need it and did not
+	// get it.
+	skipped, denied map[string]bool
+	setups          map[string]setup
+}
+
+func (p updatePlan) leave(name string) (string, error) {
+	switch {
+	case p.skipped[name]:
+		return reasonNoSudo, nil
+	case p.denied[name]:
+		return "", installer.NeedsAdmin(name)
+	}
+	return "", nil
+}
+
+// planUpdate asks everything about changes and about the packages from outside,
+// already agreed on, the password last. going is what the update installs.
+func planUpdate(ctx context.Context, e Env, st store.State, changes []change, outside []string) (p updatePlan, going []installer.Request, err error) {
+	p = updatePlan{skipped: map[string]bool{}, setups: map[string]setup{}}
+	sudo, others := split(changes)
+	needs := slices.Clone(outside)
+	if len(sudo) > 0 {
+		agreed, err := agreeSudo(ctx, e, "Update", sudo, len(outside)+len(others) > 0)
+		if err != nil {
+			return p, nil, err
+		}
+		for _, c := range sudo {
+			if p.skipped[c.name] = !agreed; agreed {
+				needs = append(needs, c.name)
+			}
+		}
+	}
+
+	force := e.Getenv("MB_FLAG_FORCE") == "1"
+	ask := func(name, version string) (err error) {
+		p.setups[name], err = askSetup(ctx, e, name, version, "update", false)
+		return err
+	}
+	for _, c := range changes {
+		if p.skipped[c.name] {
+			continue
+		}
+		going = append(going, installer.Request{Name: c.name, Force: force})
+		if !c.reinstall {
+			if err := ask(c.name, c.to); err != nil {
+				return p, nil, err
+			}
+		}
+	}
+	for _, n := range outside {
+		sw := e.Svc.Catalog[n]
+		going = append(going, installer.Request{Name: n, TakeOver: ownState(ctx, e, st, sw).systemPackage()})
+		target, _ := sw.RecommendedFor(e.Svc.CurrentHost())
+		if err := ask(n, target); err != nil {
+			return p, nil, err
+		}
+	}
+	if p.denied, err = denySudo(ctx, e, needs); err != nil {
+		return p, nil, err
+	}
+	return p, slices.DeleteFunc(going, func(r installer.Request) bool { return p.denied[r.Name] }), nil
 }
 
 // toMove lists the installed software an update of everything changes.
@@ -118,7 +183,7 @@ func toMove(ctx context.Context, e Env, st store.State) []change {
 			have = rec.Version
 		}
 		list = append(list, change{
-			name: name, from: have, to: target,
+			name: name, from: have, to: target, reinstall: target == rec.Version,
 			sudo: e.Svc.NeedsSudo(ctx, installer.Request{Name: name, Force: force}),
 		})
 	}
@@ -179,7 +244,7 @@ func agreeOutside(ctx context.Context, e Env, names []string) ([]string, error) 
 
 // update runs the update of name, or of everything installed when it is "".
 // done gets each software as it ends.
-func update(ctx context.Context, e Env, name string, leave func(string) (string, error), done func(string, installer.Result, error)) error {
+func update(ctx context.Context, e Env, name string, plan updatePlan, done func(string, installer.Result, error)) error {
 	from, current, err := takeOver(ctx, e, name, func(r installer.Result) { done(name, r, nil) })
 	if err != nil || current {
 		return err
@@ -187,14 +252,17 @@ func update(ctx context.Context, e Env, name string, leave func(string) (string,
 	var agreed setup
 	_, err = e.Svc.Update(ctx, name, e.Getenv("MB_FLAG_FORCE") == "1", installer.UpdateHooks{
 		Before: func(n, version string) error {
-			var err error
-			if agreed, err = askSetup(ctx, e, n, version, "update", false); err != nil {
-				return err
+			var asked bool
+			if agreed, asked = plan.setups[n]; !asked {
+				var err error
+				if agreed, err = askSetup(ctx, e, n, version, "update", false); err != nil {
+					return err
+				}
 			}
 			return agreed.runBefore(ctx, e)
 		},
 		After:    func(string, string) error { return agreed.runAfter(ctx, e) },
-		Leave:    leave,
+		Leave:    plan.leave,
 		Done:     done,
 		TakeOver: from,
 	})

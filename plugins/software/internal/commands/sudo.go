@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"software/internal/installer"
 	"software/internal/mbkit"
 	"software/internal/store"
 )
@@ -19,6 +18,8 @@ const reasonNoSudo = "needs sudo"
 type change struct {
 	name, from, to string
 	sudo           bool
+	// reinstall says that it stays at the same version.
+	reinstall bool
 }
 
 // printChanges lines up the names and versions of list on stderr.
@@ -86,32 +87,18 @@ func openSudo(ctx context.Context, e Env) (bool, error) {
 	return ok, ctx.Err()
 }
 
-// sudoForUpdate settles sudo for an update of everything: which of changes the
-// person leaves out, and the password for the rest and for the packages from
-// outside, already agreed on. leave is the update hook that keeps the answer.
-func sudoForUpdate(ctx context.Context, e Env, changes []change, outside []string) (leave func(string) (string, error), err error) {
-	sudo, others := split(changes)
-	agreed, granted := len(sudo) > 0, true
-	if agreed {
-		if agreed, err = agreeSudo(ctx, e, "Update", sudo, len(outside)+len(others) > 0); err != nil {
-			return nil, err
-		}
+// denySudo asks for the password when names has any, and returns the names that
+// cannot go on without it.
+func denySudo(ctx context.Context, e Env, names []string) (map[string]bool, error) {
+	denied := map[string]bool{}
+	if len(names) == 0 {
+		return denied, nil
 	}
-	if agreed || len(outside) > 0 {
-		if granted, err = openSudo(ctx, e); err != nil {
-			return nil, err
-		}
+	granted, err := openSudo(ctx, e)
+	for _, n := range names {
+		denied[n] = !granted
 	}
-	return func(name string) (string, error) {
-		needs := slices.ContainsFunc(sudo, func(c change) bool { return c.name == name })
-		switch {
-		case needs && !agreed:
-			return reasonNoSudo, nil
-		case !granted && (needs || slices.Contains(outside, name)):
-			return "", installer.NeedsAdmin(name)
-		}
-		return "", nil
-	}, nil
+	return denied, err
 }
 
 // sudoForInstall marks the jobs that need sudo and, when ask is set and others

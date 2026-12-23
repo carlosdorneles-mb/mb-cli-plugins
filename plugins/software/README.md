@@ -73,9 +73,10 @@ Sem nome, cada software que mudou, falhou ou foi pulado ganha uma linha assim qu
 ```
 
 - **Falha:** os outros softwares seguem, e o comando sai com `1` no fim.
-- **Etapa atual:** no terminal, uma linha mostra o que está em andamento e some quando ele termina: `goenv  downloading  ██████████░░░░░░░░░░   50%  3.5 of 6.9 MB  (1 of 2)`. Vale também para o `install`, o `update <software>` e o `remove` de um `.deb` ou de uma fórmula do `brew`. Sem o tamanho informado pelo servidor, mostra só o que já baixou. Nas origens `apt`, `brew` e `uv`, quem baixa é a ferramenta: aparece a etapa, sem percentual.
+- **Etapa atual:** no terminal, uma linha mostra o que está em andamento e some quando ele termina: `goenv  downloading  ██████████░░░░░░░░░░   50%  3.5 of 6.9 MB  (1 of 2)`. Nos downloads em paralelo, há uma linha para cada um e o total embaixo (`2 of 6 downloaded`). Vale também para o `install`, o `update <software>` e o `remove` de um `.deb` ou de uma fórmula do `brew`. Sem o tamanho informado pelo servidor, mostra só o que já baixou. Nas origens `apt`, `brew` e `uv`, quem baixa é a ferramenta: aparece a etapa, sem percentual.
 - **`--verbose`:** troca essa linha por uma mensagem por etapa, com a URL do download, e lista também os que já estavam em dia.
 - **Fora do terminal:** uma mensagem por etapa e os resultados em texto (`updated jq 1.8.1 -> 1.8.2`, `skipped uv (pinned to 0.13.0)`), sem cor.
+- **Downloads em paralelo:** o `update` sem nome e o `install` de mais de um software, complementos inclusive, baixam até 4 arquivos ao mesmo tempo. Só depois instalam, um por vez e na mesma ordem. Se um download falha, só ele e quem depende dele falham. As origens `apt`, `brew` e `uv` baixam na vez de cada uma.
 - **<kbd>Ctrl</kbd>+<kbd>C</kbd>:** para o comando com `130` e apaga o download incompleto. O que já foi atualizado fica.
 
 ## Lista de softwares
@@ -322,11 +323,11 @@ Run it?
 | Sim, ou `--with-setup` | Roda os comandos nos momentos indicados. |
 | Não, ou `--without-setup` | Instala, atualiza ou remove sem os comandos. |
 | `--yes`, ou sem terminal | O mesmo que sim. |
-| <kbd>Esc</kbd> | Cancela, sem mudar nada. No `update`, os softwares já atualizados ficam. |
+| <kbd>Esc</kbd> | Cancela, sem mudar nada. |
 
 - Um comando longo, como um script, não aparece na pergunta: ela traz a descrição e indica o `mb software info <software>`, que mostra o texto inteiro.
 - O catálogo pode dispensar a pergunta de um software (`ask: false`). Os comandos rodam direto, e o `--without-setup` continua valendo.
-- No `install` e no `remove`, a pergunta vem antes de qualquer mudança. No `update`, vem na vez de cada software.
+- A pergunta vem antes de qualquer download ou mudança. Só no `update <software>` com complementos ela vem na vez de cada um.
 - Se um comando **anterior** falha, o software não é instalado, atualizado nem removido. Se um **posterior** falha, a operação não é desfeita. Nos dois casos, o comando sai com `1`; no segundo, a mensagem traz o que falta rodar.
 - O `mb software info <software>` mostra os comandos em `Setup`, para rodar à mão quando quiser.
 - `install` de um software já instalado, em outra versão, usa os comandos de atualização. Reinstalar a mesma versão não roda nenhum.

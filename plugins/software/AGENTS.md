@@ -52,8 +52,9 @@ HOME="$T" PATH="$T/fake:$PATH" MB_PLUGIN_DIR="$PWD" MB_PLUGIN_DATA="$T/data" \
 
 ## Regras do código
 
-- **Perguntas antes da primeira mudança.** Cancelar uma delas não instala nem remove nada. No `update`, a pergunta de `setup` de cada software vem logo antes dele. O que precisa de `sudo` é listado antes de tudo, e a senha vem depois das perguntas (`internal/commands/sudo.go`).
-- **Nada roda como root sem `sha256`.** Só o `apt-get`, o `dpkg` e o `installer` recebem `sudo`, com caminho absoluto do arquivo já conferido.
+- **Perguntas antes da primeira mudança.** Cancelar uma delas não instala nem remove nada. A exceção é o `update <software>`, em que a pergunta de `setup` vem logo antes de cada complemento e dele. O que precisa de `sudo` é listado antes de tudo, e a senha vem depois das perguntas (`internal/commands/sudo.go`).
+- **Só o download é paralelo** (`internal/installer/prefetch.go`). Instalar e remover é um por vez: o `apt`, o `dpkg` e o `state.json` têm trava. `Progress` é chamado de várias goroutines; perguntas, resultados e `Log`, só da principal.
+- **Nada roda como root sem `sha256`.** O arquivo baixado antes é conferido de novo na hora de instalar. Só o `apt-get`, o `dpkg` e o `installer` recebem `sudo`, com caminho absoluto do arquivo já conferido.
 - **O que é da pessoa fica.** O plugin não sobrescreve link, pasta, app ou atalho sem registro no estado. Pacote que já estava na máquina (`Preexisting`) é atualizado com `--no-remove`, e o `remove` só esquece o registro. A exceção é o comando solto em `~/.local/bin` (`internal/installer/loose.go`): arquivo comum, com nome de comando do catálogo e versão legível, é assumido, trocado e removido como do plugin. Link nunca entra nessa regra, e apagar os originais pede confirmação com os caminhos.
 - **Versão revogada nunca passa por em dia**, nem ao registrar uma cópia de fora.
 - **O estado é gravado por último e sob a trava** (`Layout.Lock`). Campo novo no `state.json` é opcional, para o arquivo antigo continuar lendo.

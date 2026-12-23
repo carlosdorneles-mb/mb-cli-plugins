@@ -52,6 +52,17 @@ func Install(ctx context.Context, e Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	var going []installer.Request
+	for _, j := range jobs {
+		if j.err == nil && !j.skip {
+			going = append(going, j.req)
+		}
+	}
+	release, err := e.Svc.Prefetch(ctx, going)
+	defer release()
+	if err != nil {
+		return err
+	}
 	if !several {
 		for _, j := range jobs {
 			if err := installOne(ctx, e, j, printResult); err != nil {

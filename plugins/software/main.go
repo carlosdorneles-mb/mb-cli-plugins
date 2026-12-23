@@ -114,7 +114,7 @@ func registry(getenv func(string) string, stdout, stderr io.Writer) map[string]c
 func withLive(e commands.Env, line *live.Line) commands.Env {
 	e.Live, e.Out, e.Err = line, line.Before(e.Out), line.Before(e.Err)
 	log, canSudo := e.Svc.Log, e.Svc.CanSudo
-	e.Svc.Progress = line.Show
+	e.Svc.Progress, e.Svc.Together = line.Show, line.Together
 	e.Svc.Log = func(level, msg string, attrs ...string) {
 		// debug goes to the log file only: --verbose turns the line off.
 		if level != "debug" {
