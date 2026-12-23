@@ -81,12 +81,14 @@ func Info(ctx context.Context, e Env, args []string) error {
 // nextStep is the command that moves the software forward, if there is one.
 func nextStep(name, status string, rec store.Record, installed bool) (label, command string) {
 	switch {
-	case status == "unavailable", status == statusOutside:
+	case status == "unavailable", strings.HasSuffix(status, statusOutside):
 		return "", ""
 	case !installed:
 		return "Install", "mb software install " + name
 	case strings.HasPrefix(status, "update available"):
 		return "Update", "mb software update " + name
+	case strings.HasPrefix(status, "downgrade available"):
+		return "Downgrade", "mb software update " + name
 	case rec.Pinned && status != "ok":
 		return "Update", "mb software update --force " + name
 	}

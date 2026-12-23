@@ -36,6 +36,7 @@ func TestInfo_StatusInstalledAndNextStep(t *testing.T) {
 		{"not installed", both, nil, []string{"Status:       not installed\n", "Installed:    -\n"}, "Install:      mb software install tool\n"},
 		{"current", both, &store.Record{Name: "tool", Version: "2"}, []string{"Status:       ok\n", "Installed:    2\n", "recommended, installed\n"}, ""},
 		{"outdated", both, &store.Record{Name: "tool", Version: "1"}, []string{"Status:       update available\n"}, "Update:       mb software update tool\n"},
+		{"ahead", map[string]catalog.Version{"2": ver(plat), "3": ver(plat)}, &store.Record{Name: "tool", Version: "3"}, []string{"Status:       downgrade available\n"}, "Downgrade:    mb software update tool\n"},
 		{"pinned", both, &store.Record{Name: "tool", Version: "1", Pinned: true}, []string{"Status:       ok\n", "Installed:    1 (pinned)\n"}, ""},
 		{"pinned and gone", both, &store.Record{Name: "tool", Version: "0", Pinned: true}, []string{"Status:       pinned, not in catalog\n"}, "Update:       mb software update --force tool\n"},
 		{"unavailable", map[string]catalog.Version{"2": ver("darwin/arm64")}, nil, []string{"Status:       unavailable\n"}, ""},
@@ -100,14 +101,56 @@ func TestListAndInfo_InstalledOutside(t *testing.T) {
 	}
 	f.svc.LookPath = func(string) (string, error) { return bin, nil }
 	f.runner.out = "tool 0.9.1\n"
-	if got := statusOf(t, f, "tool"); got != "installed outside mb" {
+	if got := statusOf(t, f, "tool"); got != "outdated, installed outside mb" {
 		t.Errorf("status = %q", got)
 	}
 	if row := rowsByName(f.out.String())["tool"]; row[3] != "0.9.1" {
 		t.Errorf("row = %v, want version 0.9.1", row)
 	}
+	if got := infoOf(t, f, true); !strings.Contains(got, ansiYellow+"outdated, installed outside mb"+ansiReset) {
+		t.Errorf("info without the warning:\n%q", got)
+	}
 	got := infoOf(t, f, false)
 	if !strings.Contains(got, "Installed:    0.9.1, outside mb ("+bin+")\n") || strings.Contains(got, "mb software install") {
 		t.Errorf("info =\n%s", got)
+	}
+	f.runner.out = "tool 1.0\n"
+	f.out.Reset()
+	if got := statusOf(t, f, "tool"); got != "installed outside mb" {
+		t.Errorf("current copy: status = %q", got)
+	}
+	f.runner.out = "tool 1.1\n"
+	f.out.Reset()
+	if got := statusOf(t, f, "tool"); got != "newer, installed outside mb" {
+		t.Errorf("newer copy: status = %q", got)
+	}
+	if got := infoOf(t, f, true); !strings.Contains(got, "newer, installed outside mb\n") || strings.Contains(got, "mb software ") {
+		t.Errorf("newer copy, want no color and no next step:\n%q", got)
+	}
+}
+
+func TestCompareOutside(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		have, target string
+		want         int
+	}{
+		{"1.8.1", "1.8.2", -1},
+		{"2.9.0", "2.10.0", -1},
+		{"2.8.14-20-g0dd55f83", "2.9.1", -1},
+		{"4.98.0-245422", "4.99.0", -1},
+		{"1:4.98.0", "4.99.0", -1},
+		{"1.8.2", "1.8.2", 0},
+		{"4.99.0-245822", "4.99.0", 0},
+		{"1:4.99.0", "4.99.0", 0},
+		{"2.9", "2.9.0", 0},
+		{"2.9.0", "2.9", 0},
+		{"", "1.0", 0},
+		{"12.40.4", "11.119.3", 1},
+		{"2.1.357", "2.1.352", 1},
+	} {
+		if got := compareOutside(c.have, c.target); got != c.want {
+			t.Errorf("compareOutside(%q, %q) = %d, want %d", c.have, c.target, got, c.want)
+		}
 	}
 }

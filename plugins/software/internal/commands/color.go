@@ -36,7 +36,7 @@ func statusColor(status string) string {
 	switch status {
 	case "ok":
 		return ansiGreen
-	case "not installed", statusOutside:
+	case "not installed", statusOutside, statusOutsideNew:
 		return ""
 	case "unavailable":
 		return ansiDim

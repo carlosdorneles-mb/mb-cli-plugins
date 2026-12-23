@@ -1,0 +1,184 @@
+package commands
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"sync"
+
+	"software/internal/catalog"
+	"software/internal/mbkit"
+)
+
+// listFilter keeps part of the list; empty is what to say when nothing is left.
+type listFilter struct {
+	flag, empty string
+	keep        func(state) bool
+}
+
+var listFilters = []listFilter{
+	{"MB_FLAG_INSTALLED", "No installed software.", func(s state) bool { return s.by != "" }},
+	{"MB_FLAG_MISSING", "Every software is installed.", func(s state) bool { return s.by == "" }},
+	{"MB_FLAG_OUTDATED", "No outdated software.", state.outdated},
+}
+
+func pickFilter(getenv func(string) string) (listFilter, error) {
+	picked := listFilter{keep: func(state) bool { return true }}
+	for _, f := range listFilters {
+		if getenv(f.flag) != "1" {
+			continue
+		}
+		if picked.flag != "" {
+			return listFilter{}, errors.New("--installed, --missing and --outdated cannot be used together")
+		}
+		picked = f
+	}
+	return picked, nil
+}
+
+// List prints the catalog with each installed version and status. Software
+// with no download for this machine is left out unless it is installed or
+// --all (MB_FLAG_ALL) is given. --kind (MB_FLAG_KIND), --installed, --missing
+// and --outdated keep part of it, --json (MB_OUTPUT) prints it for scripts, and --filter
+// (MB_FLAG_FILTER) lets the person pick one to see its details.
+func List(ctx context.Context, e Env, args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: list [--all] [--kind <kind>] [--installed | --missing | --outdated] [--filter] [--json]")
+	}
+	filter, err := pickFilter(e.Getenv)
+	if err != nil {
+		return err
+	}
+	st, err := e.Svc.Layout.LoadState()
+	if err != nil {
+		return err
+	}
+	host := e.Svc.CurrentHost()
+	all := e.Getenv("MB_FLAG_ALL") == "1"
+	kind := e.Getenv("MB_FLAG_KIND")
+	var listed []catalog.Software
+	for _, name := range sortedNames(e.Svc.Catalog) {
+		sw := e.Svc.Catalog[name]
+		if kind != "" && sw.Kind != kind {
+			continue
+		}
+		_, installed := st.Records[name]
+		if _, runs := sw.RecommendedFor(host); all || installed || runs {
+			listed = append(listed, sw)
+		}
+	}
+	// In parallel: reading the version of a copy from outside runs it.
+	states := make([]state, len(listed))
+	var wg sync.WaitGroup
+	for i, sw := range listed {
+		wg.Go(func() { states[i] = currentState(ctx, e, st, sw) })
+	}
+	wg.Wait()
+	// The filters depend on the state, so they come after it.
+	var shown []catalog.Software
+	var kept []state
+	for i, s := range states {
+		if filter.keep(s) {
+			shown, kept = append(shown, listed[i]), append(kept, s)
+		}
+	}
+	asJSON, ask := e.Getenv("MB_OUTPUT") == "json", e.Getenv("MB_FLAG_FILTER") == "1"
+	if asJSON && ask {
+		return errors.New("--filter and --json cannot be used together")
+	}
+	if asJSON {
+		return listJSON(e.Out, shown, kept)
+	}
+	empty := filter.empty
+	if kind != "" {
+		empty = fmt.Sprintf("No software of kind %s to show.", kind)
+	}
+	if len(shown) == 0 && empty != "" {
+		_, err := fmt.Fprintln(e.Out, empty)
+		return err
+	}
+	text, rows, err := listText(shown, kept)
+	if err != nil {
+		return err
+	}
+	if ask && len(rows) > 0 {
+		return pickAndShow(ctx, e, text)
+	}
+	_, err = io.WriteString(e.Out, paintList(text, rows, e.Color, e.Links))
+	return err
+}
+
+// pickAndShow offers the lines of the list, so the person chooses knowing the
+// version and the status, and shows the details of the chosen one.
+func pickAndShow(ctx context.Context, e Env, text string) error {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	choice, err := e.Choose(ctx, "Which software to show?", lines[1:])
+	if errors.Is(err, mbkit.ErrNoTerminal) {
+		return errors.New("--filter needs a terminal")
+	}
+	if err != nil {
+		return err
+	}
+	name, _, _ := strings.Cut(strings.TrimSpace(choice), " ")
+	return Info(ctx, e, []string{name})
+}
+
+// listText aligns the list without color; rows follow its lines, header aside.
+func listText(shown []catalog.Software, states []state) (string, []listRow, error) {
+	var buf bytes.Buffer
+	rows := make([]listRow, len(shown))
+	tw := table(&buf)
+	fmt.Fprintln(tw, "NAME\tKIND\tRECOMMENDED\tINSTALLED\tSTATUS")
+	for i, sw := range shown {
+		s := states[i]
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", sw.Name, sw.Kind, orDash(s.target), orDash(s.version), s.status)
+		rows[i] = listRow{sw.Name, sw.Homepage, s.status, statusColor(s.status)}
+	}
+	if err := tw.Flush(); err != nil {
+		return "", nil, err
+	}
+	return buf.String(), rows, nil
+}
+
+// listItem is a contract with scripts: add fields, never rename or remove one.
+// A null says there is nothing to report, or that it is not known.
+type listItem struct {
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Kind        string  `json:"kind"`
+	Homepage    *string `json:"homepage"`
+	Recommended string  `json:"recommended"`
+	Version     *string `json:"version"`
+	InstalledBy *string `json:"installed_by"`
+	Location    *string `json:"location"`
+	Pinned      bool    `json:"pinned"`
+	Outdated    bool    `json:"outdated"`
+	Status      string  `json:"status"`
+}
+
+func listJSON(w io.Writer, shown []catalog.Software, states []state) error {
+	orNull := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	// Never nil, so an empty list prints [] and not null.
+	items := make([]listItem, len(shown))
+	for i, sw := range shown {
+		s := states[i]
+		items[i] = listItem{
+			Name: sw.Name, Description: sw.Description, Kind: sw.Kind, Homepage: orNull(sw.Homepage),
+			Recommended: s.target, Version: orNull(s.version), InstalledBy: orNull(s.by),
+			Location: orNull(s.outside), Pinned: s.pinned, Outdated: s.outdated(), Status: s.status,
+		}
+	}
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(items)
+}

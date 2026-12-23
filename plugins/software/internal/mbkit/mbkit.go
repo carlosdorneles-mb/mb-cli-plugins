@@ -11,14 +11,15 @@ import (
 // callers write them; mbkit wants each one as a single key=value argument.
 // A trailing key without a value is dropped.
 func logArgs(level, msg string, attrs []string) []string {
-	args := []string{"log", level, msg}
+	// The message may start with "--", a flag named in an error for example.
+	args := []string{"log", level, "--", msg}
 	for i := 0; i+1 < len(attrs); i += 2 {
 		args = append(args, attrs[i]+"="+attrs[i+1])
 	}
 	return args
 }
 
-// Log runs "mbkit log <level> <msg> <key=value...>". mbkit reads MB_QUIET,
+// Log runs "mbkit log <level> -- <msg> <key=value...>". mbkit reads MB_QUIET,
 // MB_VERBOSE, MB_RUN_ID and MB_PLUGIN from the inherited environment.
 // Attributes (alternating key, value) carry outside data, never the message.
 func Log(level, msg string, attrs ...string) {
