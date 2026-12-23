@@ -67,7 +67,7 @@ HOME="$T" PATH="$T/fake:$PATH" MB_PLUGIN_DIR="$PWD" MB_PLUGIN_DATA="$T/data" \
 
 - Só downloads oficiais, por `https` e com a versão no endereço. Confira o `sha256` com o que o fabricante publica; o hash do seu próprio download não basta.
 - Os YAMLs passam por homologação. Não acrescente software nem troque versão sem pedido.
-- `setup` roda comandos na máquina das pessoas: o mínimo necessário, com `after_remove` para desfazer o que criou.
+- `setup` roda comandos na máquina das pessoas, inclusive sem pergunta (`--yes`, sem terminal ou `ask: false`): o mínimo necessário, com `after_remove` para desfazer o que criou.
 - Campo novo no formato: struct e validação em `internal/catalog`, teste, e a tabela de [Formato do catálogo](README.md#formato-do-catálogo).
 
 ## Documentação

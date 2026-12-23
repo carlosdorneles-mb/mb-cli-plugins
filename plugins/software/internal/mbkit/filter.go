@@ -34,7 +34,16 @@ func Multiselect(ctx context.Context, prompt string, options []string) ([]string
 
 // Confirm asks a yes or no question; a no is ErrDeclined.
 func Confirm(ctx context.Context, prompt string) error {
-	_, err := ask(ctx, "confirm", "--", prompt)
+	return confirm(ctx, "--", prompt)
+}
+
+// ConfirmYes is Confirm with yes already picked, so Enter accepts.
+func ConfirmYes(ctx context.Context, prompt string) error {
+	return confirm(ctx, "--default", "yes", "--", prompt)
+}
+
+func confirm(ctx context.Context, args ...string) error {
+	_, err := ask(ctx, append([]string{"confirm"}, args...)...)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 {
 		return ErrDeclined

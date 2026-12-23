@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 
 	"software/internal/catalog"
@@ -17,6 +16,8 @@ import (
 type setup struct {
 	name, done    string
 	before, after []catalog.Step
+	// asks says the person has to agree first.
+	asks bool
 }
 
 // setupOf returns the steps of operation, install, update or remove, that
@@ -24,7 +25,7 @@ type setup struct {
 func setupOf(e Env, name, version, operation string) setup {
 	plat := e.Svc.CurrentPlatform()
 	all := e.Svc.Catalog[name].SetupFor(version, plat)
-	s := setup{name: name}
+	s := setup{name: name, asks: all.Asks()}
 	switch operation {
 	case "install":
 		s.done, s.before, s.after = "installed", all.BeforeInstall, all.AfterInstall
@@ -37,46 +38,61 @@ func setupOf(e Env, name, version, operation string) setup {
 	return s
 }
 
-// askSetup shows the steps, before and after together, and asks once whether
-// to run them. --with-setup (MB_FLAG_WITH_SETUP) answers yes; silent (--yes)
-// and no terminal answer no, and say what was left out.
+// askSetup says what the steps do, before and after together, and asks once
+// whether to run them. Yes is the default: Enter accepts, and so do silent
+// (--yes) and having no terminal to ask in. --with-setup and ask: false in the
+// catalog skip the question, --without-setup (MB_FLAG_WITHOUT_SETUP) the steps.
 func askSetup(ctx context.Context, e Env, name, version, operation string, silent bool) (setup, error) {
-	s := setupOf(e, name, version, operation)
-	steps := slices.Concat(s.before, s.after)
-	if len(steps) == 0 || e.Getenv("MB_FLAG_WITH_SETUP") == "1" {
+	s, none := setupOf(e, name, version, operation), setup{name: name}
+	with, without := e.Getenv("MB_FLAG_WITH_SETUP") == "1", e.Getenv("MB_FLAG_WITHOUT_SETUP") == "1"
+	switch steps := len(s.before) + len(s.after); {
+	case with && without:
+		return none, errors.New("--with-setup and --without-setup cannot be used together")
+	case steps == 0:
+		return s, nil
+	case without:
+		return none, nil
+	case with, silent, !s.asks:
 		return s, nil
 	}
-	err := mbkit.ErrNoTerminal
-	if !silent {
-		var b strings.Builder
-		for _, part := range []struct {
-			when  string
-			steps []catalog.Step
-		}{{"before", s.before}, {"after", s.after}} {
-			for _, step := range part.steps {
-				fmt.Fprintf(&b, "  %s %s: %s\n    %s\n", part.when, operation, commandLine(step.Run), paint(e.ErrColor, ansiDim, step.Description))
-			}
-		}
-		fmt.Fprintf(e.Err, "\n%s has setup commands:\n%s", paint(e.ErrColor, ansiBold, name), b.String())
-		err = e.Confirm(ctx, "Run them too?")
+
+	var b strings.Builder
+	question, count := "Run it?", "a setup step"
+	if len(s.before)+len(s.after) > 1 {
+		question, count = "Run them?", "setup steps"
 	}
-	none := setup{name: name}
-	switch {
-	case err == nil:
+	fmt.Fprintf(&b, "\n%s has %s:\n", paint(e.ErrColor, ansiBold, name), count)
+	for _, part := range []struct {
+		when  string
+		steps []catalog.Step
+	}{{"before", s.before}, {"after", s.after}} {
+		for _, step := range part.steps {
+			command := commandLine(step.Run)
+			if len(command) > maxCommand {
+				command = "a script; to read it: mb software info " + name
+			}
+			fmt.Fprintf(&b, "  %s %s: %s\n    %s\n", part.when, operation, step.Description, paint(e.ErrColor, ansiDim, command))
+		}
+	}
+	fmt.Fprintln(e.Err, b.String())
+	switch err := e.ConfirmYes(ctx, question); {
+	case err == nil, errors.Is(err, mbkit.ErrNoTerminal):
 		return s, nil
 	case errors.Is(err, mbkit.ErrDeclined):
 		return none, nil
-	case errors.Is(err, mbkit.ErrNoTerminal):
-		e.log("warn", name+": setup skipped, pass --with-setup to run it: "+commandLines(steps))
-		return none, nil
+	default:
+		return none, err
 	}
-	return none, err
 }
+
+// maxCommand is how long a command can be and still help in a question. A
+// script is noise there: its description says what it does.
+const maxCommand = 80
 
 // runBefore fails before anything changed, so the operation must not go on.
 func (s setup) runBefore(ctx context.Context, e Env) error {
 	if step, err := s.run(ctx, e, s.before); err != nil {
-		return fmt.Errorf("%s was not %s, because its setup failed: %s: %w", s.name, s.done, commandLine(s.before[step].Run), err)
+		return fmt.Errorf("%s was not %s, because its setup failed: %s: %w", s.name, s.done, shortStep(s.before[step]), err)
 	}
 	return nil
 }
@@ -93,7 +109,8 @@ func (s setup) runAfter(ctx context.Context, e Env) error {
 // and returns its position.
 func (s setup) run(ctx context.Context, e Env, steps []catalog.Step) (int, error) {
 	for i, step := range steps {
-		e.log("info", "Running "+commandLine(step.Run))
+		e.log("info", step.Description)
+		e.log("debug", "Running "+commandLine(step.Run))
 		program, err := e.Svc.CommandPath(s.name, step.Run[0])
 		if err == nil {
 			err = e.RunSetup(ctx, program, step.Run[1:])
@@ -117,6 +134,15 @@ func commandLines(steps []catalog.Step) string {
 		lines[i] = commandLine(s.Run)
 	}
 	return strings.Join(lines, " && ")
+}
+
+// shortStep names a step in one line: by its command, or by what it does when
+// that is a script.
+func shortStep(s catalog.Step) string {
+	if command := commandLine(s.Run); len(command) <= maxCommand {
+		return command
+	}
+	return s.Description
 }
 
 var plainArg = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)

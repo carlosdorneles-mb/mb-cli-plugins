@@ -91,7 +91,7 @@ func registry(getenv func(string) string, stdout, stderr io.Writer) map[string]c
 			env := commands.Env{
 				Svc: svc, Out: stdout, Err: stderr, Getenv: getenv,
 				Color: commands.ColorEnabled(getenv, stdout), ErrColor: commands.ColorEnabled(getenv, stderr), Links: commands.LinksEnabled(getenv, stdout),
-				Choose: mbkit.Filter, ChooseMany: mbkit.Multiselect, Confirm: mbkit.Confirm, RunSetup: mbkit.RunSetup,
+				Choose: mbkit.Filter, ChooseMany: mbkit.Multiselect, Confirm: mbkit.Confirm, ConfirmYes: mbkit.ConfirmYes, RunSetup: mbkit.RunSetup,
 			}
 			if commands.LiveEnabled(getenv, stderr) {
 				env = withLive(env, live.New(stderr, env.ErrColor))
@@ -126,10 +126,14 @@ func withLive(e commands.Env, line *live.Line) commands.Env {
 		line.Clear()
 		return canSudo(ctx)
 	}
-	confirm, runSetup := e.Confirm, e.RunSetup
+	confirm, confirmYes, runSetup := e.Confirm, e.ConfirmYes, e.RunSetup
 	e.Confirm = func(ctx context.Context, prompt string) error {
 		line.Clear()
 		return confirm(ctx, prompt)
+	}
+	e.ConfirmYes = func(ctx context.Context, prompt string) error {
+		line.Clear()
+		return confirmYes(ctx, prompt)
 	}
 	e.RunSetup = func(ctx context.Context, program string, args []string) error {
 		line.Clear()

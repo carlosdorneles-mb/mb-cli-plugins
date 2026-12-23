@@ -32,6 +32,8 @@ type Env struct {
 	ChooseMany func(ctx context.Context, prompt string, options []string) ([]string, error)
 	// Confirm asks a yes or no question; a no is mbkit.ErrDeclined.
 	Confirm func(ctx context.Context, prompt string) error
+	// ConfirmYes is Confirm with yes already picked, for what is expected.
+	ConfirmYes func(ctx context.Context, prompt string) error
 	// RunSetup runs a setup command in the person's terminal.
 	RunSetup func(ctx context.Context, program string, args []string) error
 }

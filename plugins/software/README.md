@@ -10,9 +10,9 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
 
     mb software list [--all] [--kind <tipo>] [--installed | --missing | --outdated] [--filter | --json]
     mb software info [software]
-    mb software install [software] [--version <versão>] [--with-companions] [--with-setup] [--yes]
-    mb software update [software] [--force] [--with-setup]
-    mb software remove [software] [--with-companions] [--with-setup] [--yes]
+    mb software install [software] [--version <versão>] [--with-companions] [--with-setup | --without-setup] [--yes]
+    mb software update [software] [--force] [--with-setup | --without-setup]
+    mb software remove [software] [--with-companions] [--with-setup | --without-setup] [--yes]
 
 `mb soft` é o mesmo que `mb software`: `mb soft install jq`. Exige um `mb` que aceite alias de plugin; um mais antigo recusa o plugin com `unknown field "aliases"`.
 
@@ -281,24 +281,27 @@ Companion of: podman-desktop
 
 ## Comandos de configuração
 
-Alguns softwares precisam de um passo a mais, como criar a máquina virtual do `podman` no macOS ou o atalho do `postman` no menu do Ubuntu. O catálogo declara esses comandos, e o plugin mostra quais são e pergunta antes de rodar:
+Alguns softwares precisam de um passo a mais, como criar a máquina virtual do `podman` no macOS ou o atalho do `postman` no menu do Ubuntu. O catálogo declara esses comandos, e o plugin diz o que eles fazem e pergunta antes de rodar. A opção "sim" já vem marcada:
 
 ```console
 $ mb software install podman
 
-podman has setup commands:
-  after install: /opt/podman/bin/podman machine init --now
-    Create and start the virtual machine that runs the containers
-Run them too?
+podman has a setup step:
+  after install: Create and start the virtual machine that runs the containers
+    /opt/podman/bin/podman machine init --now
+
+Run it?
 ```
 
 | Resposta | O que acontece |
 |---|---|
 | Sim, ou `--with-setup` | Roda os comandos nos momentos indicados. |
-| Não | Instala, atualiza ou remove sem os comandos. |
-| `--yes`, ou sem terminal | O mesmo que não, com um aviso que traz os comandos. |
+| Não, ou `--without-setup` | Instala, atualiza ou remove sem os comandos. |
+| `--yes`, ou sem terminal | O mesmo que sim. |
 | <kbd>Esc</kbd> | Cancela, sem mudar nada. No `update`, os softwares já atualizados ficam. |
 
+- Um comando longo, como um script, não aparece na pergunta: ela traz a descrição e indica o `mb software info <software>`, que mostra o texto inteiro.
+- O catálogo pode dispensar a pergunta de um software (`ask: false`). Os comandos rodam direto, e o `--without-setup` continua valendo.
 - No `install` e no `remove`, a pergunta vem antes de qualquer mudança. No `update`, vem na vez de cada software.
 - Se um comando **anterior** falha, o software não é instalado, atualizado nem removido. Se um **posterior** falha, a operação não é desfeita. Nos dois casos, o comando sai com `1`; no segundo, a mensagem traz o que falta rodar.
 - O `mb software info <software>` mostra os comandos em `Setup`, para rodar à mão quando quiser.
@@ -351,7 +354,7 @@ Tudo na pasta da pessoa, sem `sudo`:
 - O download vai para uma pasta privada em `/tmp/mb-software-*` (modo `0700`) e ela é apagada ao fim: com sucesso, erro, Ctrl+C ou terminal fechado (`SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT`).
 - Instalar é tudo ou nada: falha deixa a versão anterior como estava.
 - O `.deb` de escopo `user` é extraído na pasta da pessoa (`dpkg-deb -x`), sem `dpkg -i` e sem `sudo`. O `bin` do catálogo precisa apontar para o arquivo real: link absoluto do pacote é recusado.
-- `setup` pode rodar qualquer programa da máquina, com as permissões da pessoa e só se ela concordar: a pergunta mostra o comando inteiro. A proteção é a revisão do catálogo no PR e o `mb`, que recusa rodar um plugin instalado com arquivo alterado (não vale para uma pasta vinculada com `make link`). Veja [Declarar configuração](#declarar-configuração).
+- `setup` pode rodar qualquer programa da máquina, com as permissões da pessoa. A pergunta diz o que ele faz e mostra o comando, se couber numa linha; o texto inteiro fica no `mb software info`. Com `--yes`, sem terminal ou com `ask: false` no catálogo, ele roda sem pergunta. A proteção é a revisão do catálogo no PR e o `mb`, que recusa rodar um plugin instalado com arquivo alterado (não vale para uma pasta vinculada com `make link`). Veja [Declarar configuração](#declarar-configuração).
 - `verify` roda um comando fixo do plugin (a versão do binário, `dpkg-deb -f`, `brew list`, `defaults read`). O catálogo só escolhe o tipo e os argumentos do `--version`.
 - Versão com `revoked: true` não instala e é trocada no próximo `update`.
 
@@ -503,6 +506,18 @@ setup:
 | `before_remove` | Antes de remover. | Os do software e os dos complementos. |
 | `after_remove` | Depois de remover, com os complementos ainda instalados. | Só os dos complementos. |
 
+Ao lado dos momentos, `ask` diz se o plugin pergunta antes de rodar:
+
+```yaml
+setup:
+  ask: false            # padrão: true, sempre pergunta
+  after_install:
+    - run: [tool, init]
+      description: Create the default settings
+```
+
+Use `ask: false` só para o que faz parte da instalação e a pessoa não teria por que recusar, como um atalho no menu. Para baixar algo grande, criar máquina virtual ou apagar dados, deixe a pergunta.
+
 Cada passo tem:
 
 | Campo | Regra |
@@ -609,7 +624,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
   Em outras versões do Ubuntu, ficam `unavailable`. O `apt upgrade` também atualiza esses pacotes.
 - **`redis-cli`:** no Ubuntu 24.04 ou mais novo, é o pacote oficial da Redis, em espaço de usuário, só com o `redis-cli`. No macOS, é a fórmula `redis` do brew, que traz também o servidor, sem iniciá-lo.
 - **`podman-desktop`:** é só a interface. No Ubuntu, ele precisa do `podman`, que o `install` oferece como [complemento](#complementos).
-- **Atalho no menu de `podman-desktop` e `postman` (Linux):** o plugin só copia sozinho o atalho de um `.deb`. Nesses dois, o `install` oferece criá-lo como [comando de configuração](#comandos-de-configuração). Com `--yes`, ele fica de fora: some `--with-setup`. Quem recusou abre o app pelo terminal. O `update` não cria o atalho: para tê-lo depois, remova e instale de novo. O do `podman-desktop` tem ícone genérico.
+- **Atalho no menu de `podman-desktop` e `postman` (Linux):** o plugin só copia sozinho o atalho de um `.deb`. Nesses dois, o `install` oferece criá-lo como [comando de configuração](#comandos-de-configuração). Para não criar, responda não ou use `--without-setup`. Quem recusou abre o app pelo terminal. O `update` não cria o atalho: para tê-lo depois, remova e instale de novo. O do `podman-desktop` tem ícone genérico.
 - **Software com `init` (`nvm`):** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info <software>` mostra, a linha a acrescentar uma vez: `[ -f '<dados>/init.sh' ] && . '<dados>/init.sh'`. A cada instalação, `shell/<software>.sh` passa a apontar para a versão nova, e só shells novos a carregam. Os dados da ferramenta ficam fora da pasta da versão (o `nvm` guarda as versões do Node em `~/.nvm`), então sobrevivem ao `update` e ao `remove`.
 - **`source: uv` (`poetry`):** precisa do `uv`, que o `install` oferece como [complemento](#complementos). Sem ele, a instalação para com a dica `mb software install uv`; com ele já instalado, removê-lo não quebra o comando, mas o próximo `update` precisa dele. O ambiente usa um Python que o `uv` gerencia (em `~/.local/share/uv/python`); se esse Python sair (`uv python uninstall`), o comando quebra, e `mb software update --force <software>` refaz o ambiente. As dependências do pacote são resolvidas na hora: duas instalações da mesma versão podem trazer dependências diferentes.
 - **`pyenv` e `goenv`:** o plugin instala o comando; os shims ainda pedem a linha de `init` no `~/.zshrc` ou `~/.bashrc` (veja a documentação de cada um).

@@ -93,7 +93,7 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
 7. Preencha, se for o caso:
    - `verify`: confere a versão do que foi baixado. Fica na versão ou, se os formatos mudam entre os sistemas, em cada artefato: `dpkg` no `.deb`, `plist` no `.dmg` e no `.zip` com `app`, `command` no executável que mostra a versão sem abrir janela (exemplo: `dbeaver.yaml`).
    - `companions`: outros softwares do catálogo de que ele depende (exemplo: `podman-desktop.yaml`). Veja [Declarar complementos](../README.md#declarar-complementos).
-   - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplos: `podman.yaml` e, com script, `postman.yaml`). Veja [Declarar configuração](../README.md#declarar-configuração).
+   - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplos: `podman.yaml` e, com script, `postman.yaml`). Por padrão, o plugin pergunta antes de rodar; `ask: false` dispensa a pergunta. Veja [Declarar configuração](../README.md#declarar-configuração).
    - Os dois podem ficar também numa versão ou num artefato, quando mudam entre eles. Veja [Por versão ou por plataforma](../README.md#por-versão-ou-por-plataforma).
    - `hidden: true`: é só uma peça de outro e não faz sentido sozinho.
    - `update_only: true`: já vem instalado nas máquinas, e o plugin só deve atualizar. Exige `.deb` de escopo `system`. Veja [Atualizar uma cópia de fora](../README.md#atualizar-uma-cópia-de-fora).

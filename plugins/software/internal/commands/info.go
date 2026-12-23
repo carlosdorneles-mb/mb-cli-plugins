@@ -81,8 +81,9 @@ func Info(ctx context.Context, e Env, args []string) error {
 	}
 	label := "Setup"
 	for _, m := range sw.SetupFor(versionHere(e, st, sw), host.Platform).Moments() {
-		if steps := catalog.StepsFor(m.Steps, host.Platform); len(steps) > 0 {
-			field(label, strings.ReplaceAll(m.Label, "_", " ")+": "+commandLines(steps))
+		for _, step := range catalog.StepsFor(m.Steps, host.Platform) {
+			field(label, strings.ReplaceAll(m.Label, "_", " ")+": "+step.Description)
+			field("", paint(e.Color, ansiDim, "  "+commandLine(step.Run)))
 			label = ""
 		}
 	}

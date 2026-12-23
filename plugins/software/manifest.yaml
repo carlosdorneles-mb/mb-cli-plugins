@@ -57,6 +57,9 @@ commands:
       - name: with-setup
         type: bool
         description: run the setup commands without asking
+      - name: without-setup
+        type: bool
+        description: skip the setup commands
   - name: update
     short: Update one software or all the installed ones
     aliases: [up]
@@ -71,6 +74,9 @@ commands:
       - name: with-setup
         type: bool
         description: run the setup commands without asking
+      - name: without-setup
+        type: bool
+        description: skip the setup commands
   - name: remove
     short: Remove an installed software
     aliases: [rm, uninstall]
@@ -86,6 +92,9 @@ commands:
       - name: with-setup
         type: bool
         description: run the setup commands without asking
+      - name: without-setup
+        type: bool
+        description: skip the setup commands
   # The wrappers above exec these binaries. Listing them under <os>/<arch>
   # keys tells mb they are built by the CI, so they stay out of the version
   # rule and validate --release requires them in the tag.

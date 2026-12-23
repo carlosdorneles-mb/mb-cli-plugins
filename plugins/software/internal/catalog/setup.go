@@ -10,7 +10,7 @@ import (
 )
 
 // Setup holds the commands that configure a software, by when they run. The
-// person agrees to them first.
+// person agrees to them first, unless Ask is false.
 type Setup struct {
 	BeforeInstall []Step `yaml:"before_install"`
 	AfterInstall  []Step `yaml:"after_install"`
@@ -18,7 +18,13 @@ type Setup struct {
 	AfterUpdate   []Step `yaml:"after_update"`
 	BeforeRemove  []Step `yaml:"before_remove"`
 	AfterRemove   []Step `yaml:"after_remove"`
+	// Ask false runs the steps without a question, for what is a plain part of
+	// the install. Nil asks.
+	Ask *bool `yaml:"ask"`
 }
+
+// Asks reports whether the person has to agree to the steps.
+func (s Setup) Asks() bool { return s.Ask == nil || *s.Ask }
 
 // Step is one command, run without a shell. It may be any program of the
 // system: whoever approves the catalog reviews it, and mb refuses an installed
