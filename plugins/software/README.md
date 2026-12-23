@@ -4,7 +4,7 @@ Instala e atualiza os softwares aprovados pela empresa, no Ubuntu e no macOS. É
 
 Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `https` fixado no catálogo, confere o `sha256` e instala na pasta da própria pessoa, sem `sudo`. Só um software, ou um artefato dele, declarado com `scope: system` pede administrador.
 
-> O catálogo inicial (`bruno`, `claude-code`, `claude-desktop`, `dbeaver`, `docker-desktop`, `goenv`, `jetbrains-toolbox`, `jq`, `mockoon`, `nvm`, `poetry`, `postman`, `pyenv`, `uv`, `vscode`) é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
+> O catálogo inicial (`bruno`, `claude-code`, `claude-desktop`, `dbeaver`, `docker-desktop`, `goenv`, `jetbrains-toolbox`, `jq`, `mockoon`, `nvm`, `podman`, `podman-desktop`, `poetry`, `postman`, `pyenv`, `uv`, `vscode`) é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
 
 ## Uso
 
@@ -300,10 +300,21 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
 - **`claude-desktop`:** só Linux (beta), escopo `system`. O pacote registra o repositório apt da Anthropic, e daí em diante o `apt upgrade` também o atualiza. Se o sistema já tem uma versão mais nova que a do catálogo, o `update` a mantém; `--force` ou `--version` voltam para a do catálogo. No macOS o único download é um endereço sem versão, que não dá para fixar com `sha256`.
 - **`claude-code`:** o binário se atualiza sozinho e pode criar o próprio `~/.local/bin/claude`. Se esse link já existe e não é do plugin, a instalação para antes de baixar. Para o plugin controlar a versão, use `DISABLE_AUTOUPDATER=1`.
 - **`jetbrains-toolbox`:** o app se atualiza sozinho, e o `installed` continua mostrando a versão que o plugin instalou. Para o plugin controlar a versão, desligue a atualização automática nas configurações do app. No Linux, é o próprio app que cria o atalho no menu, na primeira vez que abre (rode `jetbrains-toolbox`). O `remove` não apaga esse atalho, nem as IDEs e os dados em `~/.local/share/JetBrains`.
+- **`podman`:** escopo `system`, e a versão depende da máquina, porque o projeto não publica o Podman pronto para Linux (só um cliente remoto) nem o Podman 6 para Mac Intel:
+
+  | Máquina | Versão |
+  |---|---|
+  | macOS com Apple Silicon | `6.2.1` |
+  | macOS com Intel | `5.8.11` |
+  | Ubuntu 26.04 | `5.7.0+ds2-3build1`, o pacote do próprio Ubuntu |
+  | Ubuntu 24.04 | `4.9.3+ds1-1ubuntu0.2`, o pacote do próprio Ubuntu |
+
+  Em outras versões do Ubuntu, fica `unavailable`. No Ubuntu, o `apt-get` baixa as dependências do repositório da máquina, e o `apt upgrade` também atualiza o pacote. No macOS, os containers rodam numa máquina virtual: depois de instalar, rode `podman machine init` e `podman machine start`. O instalador é `.pkg`, então o `remove` não o desinstala. Lá, uma cópia instalada por fora (`brew`) não é reconhecida: o `list` mostra o `podman` como não instalado, e o `install` não pergunta antes.
+- **`podman-desktop`:** é só a interface. No Ubuntu, instale também o `podman` (`mb software install podman`). O `.tar.gz` do Linux não traz atalho para o menu: abra com `podman-desktop`.
 - **Software com `init` (`nvm`):** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info <software>` mostra, a linha a acrescentar uma vez: `[ -f '<dados>/init.sh' ] && . '<dados>/init.sh'`. A cada instalação, `shell/<software>.sh` passa a apontar para a versão nova, e só shells novos a carregam. Os dados da ferramenta ficam fora da pasta da versão (o `nvm` guarda as versões do Node em `~/.nvm`), então sobrevivem ao `update` e ao `remove`.
 - **`source: uv` (`poetry`):** sem o `uv` no `PATH`, a instalação para com a dica `mb software install uv`. O ambiente usa um Python que o `uv` gerencia (em `~/.local/share/uv/python`); se esse Python sair (`uv python uninstall`), o comando quebra, e `mb software update --force <software>` refaz o ambiente. As dependências do pacote são resolvidas na hora: duas instalações da mesma versão podem trazer dependências diferentes.
 - **`pyenv` e `goenv`:** o plugin instala o comando; os shims ainda pedem a linha de `init` no `~/.zshrc` ou `~/.bashrc` (veja a documentação de cada um).
-- **Apps Electron do `.deb` ou `.tar.gz` (`bruno`, `mockoon`, `vscode`, `postman`):** em escopo `user`, o `chrome-sandbox` não ganha `setuid`. Onde o kernel restringe user namespaces (Ubuntu 24.04 ou mais novo), o app pode não abrir.
+- **Apps Electron do `.deb` ou `.tar.gz` (`bruno`, `mockoon`, `podman-desktop`, `postman`, `vscode`):** em escopo `user`, o `chrome-sandbox` não ganha `setuid`. Onde o kernel restringe user namespaces (Ubuntu 24.04 ou mais novo), o app pode não abrir.
 - **Pasta ou link de antes:** um software sem registro no estado não assume `~/.local/opt/<software>` nem um link que aponta para lá. Se o `state.json` se perdeu, mova a pasta e o link antes de instalar de novo.
 
 ## Desenvolvimento

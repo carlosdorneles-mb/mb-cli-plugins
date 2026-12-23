@@ -45,6 +45,8 @@ Exemplo com o `jq`, de `1.8.2` para uma versão `X.Y.Z`:
    | `nvm` | `init` (`nvm-<versão>/nvm.sh`) |
    | `pyenv` | `bin` (`pyenv-<versão>/bin/pyenv`) |
    | `jetbrains-toolbox` | `bin` (`jetbrains-toolbox-<versão>/bin/jetbrains-toolbox`; no arm64, `<versão>-arm64`) |
+   | `podman` | no Ubuntu, a versão é a do pacote, com o limite `os` de cada Ubuntu; o `recommended` do software é a versão do macOS |
+   | `podman-desktop` | `bin` (`podman-desktop-<versão>-x64/podman-desktop`; no arm64, `-arm64`) |
    | `vscode` | o commit na `url` e, no `.deb`, o número depois da versão |
    | `docker-desktop` | o número do build na `url`, em todas as plataformas |
    | `poetry` | só a versão: `source: uv` não tem `url` nem `sha256` |
@@ -121,11 +123,12 @@ O `make catalog-hash` diz o hash do que **você** baixou. A conferência só val
 
 | Software | Onde está o hash oficial |
 |---|---|
-| `bruno`, `dbeaver`, `goenv`, `jq`, `mockoon`, `uv` | `digest` do arquivo no release do GitHub (comando abaixo) |
+| `bruno`, `dbeaver`, `goenv`, `jq`, `mockoon`, `podman` (macOS), `podman-desktop`, `uv` | `digest` do arquivo no release do GitHub (comando abaixo) |
 | `claude-code` | `<versão>/manifest.json`, na mesma pasta base da `url` |
 | `claude-desktop` | [`Packages` do repositório apt](https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages); para arm64, troque `binary-amd64` por `binary-arm64` |
 | `docker-desktop` | `checksums.txt`, na mesma pasta de cada `url` |
 | `jetbrains-toolbox` | a própria `url` com `.sha256` no fim; a versão atual está em `https://data.services.jetbrains.com/products/releases?code=TBA&latest=true&type=release`, campo `build` |
+| `podman` (Ubuntu) | campo `SHA256` do pacote `podman` no `Packages.xz` do Ubuntu, em `http://archive.ubuntu.com/ubuntu/dists/<série>/universe/binary-amd64/` (`<série>-updates` para as atualizações); para arm64, `http://ports.ubuntu.com/ubuntu-ports/dists/<série>/universe/binary-arm64/` |
 | `vscode` | `https://update.code.visualstudio.com/api/versions/<versão>/<plataforma>/stable`, campo `sha256hash`; a resposta também traz a `url` a usar. Plataformas: `linux-deb-x64`, `linux-deb-arm64`, `darwin`, `darwin-arm64` |
 
 ```sh
