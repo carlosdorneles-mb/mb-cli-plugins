@@ -110,12 +110,12 @@ func TestRevokedVersion(t *testing.T) {
 	t.Parallel()
 	svc := &Service{Catalog: map[string]catalog.Software{"tool": {Versions: map[string]catalog.Version{
 		"3": {Revoked: true}, "2.9.0": {Revoked: true}, "4.0": {Revoked: true}, "4": {},
-		"16.16-0ubuntu0.1": {Revoked: true},
+		"16.16": {}, "16.16-0ubuntu0.1": {Revoked: true},
 	}}}}
 	for have, want := range map[string]string{
 		"3": "3", "3.0": "3", "1:3.0-1": "", "3.1": "", "2.9": "2.9.0", "2.9.0": "2.9.0", "2.9.1": "",
 		"4": "", "4.0": "4.0", "": "",
-		"16.16-0ubuntu0.1": "16.16-0ubuntu0.1", "16.16-0ubuntu0.2": "", "30": "",
+		"16.16-0ubuntu0.1": "16.16-0ubuntu0.1", "16.16-0ubuntu0.2": "", "1:16.16-0ubuntu0.1": "16.16-0ubuntu0.1", "16.16-0ubuntu0.1-1": "16.16-0ubuntu0.1", "30": "",
 	} {
 		if got := svc.RevokedVersion("tool", have); got != want {
 			t.Errorf("RevokedVersion(%q) = %q, want %q", have, got, want)

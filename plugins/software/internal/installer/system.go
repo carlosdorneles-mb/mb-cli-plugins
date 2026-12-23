@@ -268,25 +268,30 @@ func isVersion(have, v string) bool {
 }
 
 // RevokedVersion returns the revoked version of name that the installed have
-// is, or "". Some tools print 2.9 for 2.9.0 or the other way round, so the
-// zeros at the end do not count, but an exact match goes first. A package
+// is, or "". Only the very version have names can clear it: a listed 16.16
+// says nothing about its revision 16.16-1. Some tools print 2.9 for 2.9.0 or
+// the other way round, so the zeros at the end do not count. A package
 // revision does count: the next one may be the fix.
 func (s *Service) RevokedVersion(name, have string) string {
+	if have == "" {
+		return ""
+	}
 	versions := s.Catalog[name].Versions
-	for v, ver := range versions {
-		if isVersion(have, v) {
+	for _, v := range []string{have, have[strings.Index(have, ":")+1:]} {
+		if ver, ok := versions[v]; ok {
 			if ver.Revoked {
 				return v
 			}
 			return ""
 		}
 	}
+	found := ""
 	for v, ver := range versions {
-		if ver.Revoked && have != "" && isVersion(trimZeros(have), trimZeros(v)) {
-			return v
+		if ver.Revoked && (isVersion(have, v) || isVersion(trimZeros(have), trimZeros(v))) && len(v) > len(found) {
+			found = v
 		}
 	}
-	return ""
+	return found
 }
 
 func trimZeros(v string) string {
