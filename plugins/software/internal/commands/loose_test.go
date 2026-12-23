@@ -116,7 +116,7 @@ func TestLoose_OwnUpdaterMovedToARevokedVersion(t *testing.T) {
 	entry := f.svc.Catalog["tool"]
 	bad := entry.Versions["3"]
 	bad.Revoked = true
-	entry.Versions["3.0"] = bad
+	entry.Versions["3"] = bad // the tool prints 3.0
 	writeLoose(t, path, "3")
 	if out, _ := listWith(t, f); !strings.Contains(out, "revoked") {
 		t.Errorf("list = %q", out)
