@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
 	"software/internal/catalog"
 )
@@ -23,6 +24,10 @@ type Cmd struct {
 	Env  []string
 	Name string
 	Args []string
+	// WaitDelay bounds the wait for children that keep the output open after
+	// the process ends or ctx is done. Zero waits for them, as an installer
+	// needs.
+	WaitDelay time.Duration
 }
 
 // Runner runs a command and returns its stdout.
@@ -51,6 +56,7 @@ func (e ExecRunner) Run(ctx context.Context, c Cmd) (string, error) {
 func (ExecRunner) RunBoth(ctx context.Context, c Cmd) (string, string, error) {
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	cmd.Dir = c.Dir
+	cmd.WaitDelay = c.WaitDelay
 	if len(c.Env) > 0 {
 		cmd.Env = append(os.Environ(), c.Env...)
 	}
@@ -90,20 +96,9 @@ func Check(ctx context.Context, r Runner, v catalog.Verify, t Target, formula, p
 		if t.Bin == "" {
 			return errors.New("verify command: no executable to run")
 		}
-		args := v.Args
-		if len(args) == 0 {
-			args = []string{"--version"}
-		}
-		out, errOut, err := runBoth(ctx, r, Cmd{Name: t.Bin, Args: args})
-		if err != nil {
-			return fmt.Errorf("verify version: %w", err)
-		}
-		found = versionRe.FindString(out)
-		if found == "" {
-			found = versionRe.FindString(errOut)
-		}
-		if found == "" {
-			return noVersion(out + " " + errOut)
+		var err error
+		if found, err = CommandVersion(ctx, r, Cmd{Name: t.Bin, Args: v.Args}); err != nil {
+			return err
 		}
 	case "dpkg":
 		out, err := r.Run(ctx, Cmd{Name: "dpkg-deb", Args: []string{"-f", t.Deb, "Version"}})
@@ -131,12 +126,9 @@ func Check(ctx context.Context, r Runner, v catalog.Verify, t Target, formula, p
 			}
 		}
 	case "plist":
-		out, err := r.Run(ctx, Cmd{Name: "defaults", Args: []string{"read", t.App + "/Contents/Info", "CFBundleShortVersionString"}})
-		if err != nil {
-			return fmt.Errorf("verify version: %w", err)
-		}
-		if found = strings.TrimSpace(out); found == "" {
-			return noVersion(out)
+		var err error
+		if found, err = AppVersion(ctx, r, t.App); err != nil {
+			return err
 		}
 	default:
 		return fmt.Errorf("unknown verify type %q", v.Type)
@@ -146,6 +138,36 @@ func Check(ctx context.Context, r Runner, v catalog.Verify, t Target, formula, p
 		return fmt.Errorf("version mismatch: installed %s, expected %s", found, want)
 	}
 	return nil
+}
+
+// CommandVersion runs c, with --version when it has no arguments, and returns
+// the first version it prints.
+func CommandVersion(ctx context.Context, r Runner, c Cmd) (string, error) {
+	if len(c.Args) == 0 {
+		c.Args = []string{"--version"}
+	}
+	out, errOut, err := runBoth(ctx, r, c)
+	if err != nil {
+		return "", fmt.Errorf("verify version: %w", err)
+	}
+	for _, s := range []string{out, errOut} {
+		if found := versionRe.FindString(s); found != "" {
+			return found, nil
+		}
+	}
+	return "", noVersion(out + " " + errOut)
+}
+
+// AppVersion reads the version a macOS .app declares, without opening it.
+func AppVersion(ctx context.Context, r Runner, app string) (string, error) {
+	out, err := r.Run(ctx, Cmd{Name: "defaults", Args: []string{"read", app + "/Contents/Info", "CFBundleShortVersionString"}})
+	if err != nil {
+		return "", fmt.Errorf("verify version: %w", err)
+	}
+	if found := strings.TrimSpace(out); found != "" {
+		return found, nil
+	}
+	return "", noVersion(out)
 }
 
 func runBoth(ctx context.Context, r Runner, c Cmd) (string, string, error) {

@@ -30,13 +30,16 @@ func Info(ctx context.Context, e Env, args []string) error {
 		return fmt.Errorf("%s is not in the catalog", name)
 	}
 	host := e.Svc.CurrentHost()
-	target, runs := sw.RecommendedFor(host)
 	rec, installed := st.Records[name]
-	status := "unavailable"
-	if runs {
-		status = listStatus(sw, target, host.Platform, rec, installed)
+	current := currentState(ctx, e, st, sw)
+	target, status := current.target, current.status
+	have := orDash(current.version)
+	if current.outside != "" {
+		have = "outside mb (" + current.outside + ")"
+		if current.version != "" {
+			have = current.version + ", " + have
+		}
 	}
-	have := orDash(rec.Version)
 	if rec.Pinned {
 		have += " (pinned)"
 	}
@@ -78,7 +81,7 @@ func Info(ctx context.Context, e Env, args []string) error {
 // nextStep is the command that moves the software forward, if there is one.
 func nextStep(name, status string, rec store.Record, installed bool) (label, command string) {
 	switch {
-	case status == "unavailable":
+	case status == "unavailable", status == statusOutside:
 		return "", ""
 	case !installed:
 		return "Install", "mb software install " + name

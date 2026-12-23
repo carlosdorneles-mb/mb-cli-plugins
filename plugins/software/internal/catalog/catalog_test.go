@@ -592,3 +592,37 @@ func TestValidate_Homepage(t *testing.T) {
 		}
 	}
 }
+
+func TestValidate_VersionCommand(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		command []string
+		ok      bool
+	}{
+		{nil, true},
+		{[]string{"code", "--version"}, true},
+		{[]string{"code"}, false}, // alone, it would open the app
+		{[]string{"/usr/bin/code", "--version"}, false},
+		{[]string{"", "--version"}, false},
+	} {
+		s := goodSoftware()
+		s.VersionCommand = tc.command
+		if got := !hasErr(Validate(s), "version_command"); got != tc.ok {
+			t.Errorf("%q valid = %v, want %v", tc.command, got, tc.ok)
+		}
+	}
+}
+
+func TestValidate_Flatpak(t *testing.T) {
+	t.Parallel()
+	for id, ok := range map[string]bool{
+		"": true, "io.dbeaver.DBeaverCommunity": true, "com.visualstudio.code": true,
+		"Postman": false, "--all": false, "a.b": false, "a.b.c d": false,
+	} {
+		s := goodSoftware()
+		s.Flatpak = id
+		if got := !hasErr(Validate(s), "flatpak"); got != ok {
+			t.Errorf("flatpak %q valid = %v, want %v", id, got, ok)
+		}
+	}
+}

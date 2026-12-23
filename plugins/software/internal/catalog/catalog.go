@@ -76,9 +76,14 @@ type Version struct {
 
 // Software is one catalog entry.
 type Software struct {
-	Name        string             `yaml:"name"`
-	Description string             `yaml:"description"`
-	Homepage    string             `yaml:"homepage"`
+	Name        string `yaml:"name"`
+	Description string `yaml:"description"`
+	Homepage    string `yaml:"homepage"`
+	// VersionCommand prints the version of a copy installed outside mb, for a
+	// software whose verify is not a command: [code, --version].
+	VersionCommand []string `yaml:"version_command"`
+	// Flatpak is the application ID, only to notice a copy installed by it.
+	Flatpak     string             `yaml:"flatpak"`
 	Kind        string             `yaml:"kind"`
 	Scope       string             `yaml:"scope"`
 	Recommended string             `yaml:"recommended"`
@@ -95,6 +100,7 @@ var (
 	// value is written into a script the shell sources, so nothing that the
 	// shell would expand or split may pass.
 	envValueRe = regexp.MustCompile(`^(~/)?[A-Za-z0-9._/-]+$`)
+	flatpakRe  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_-]*){2,}$`)
 	versionRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+~-]*$`)
 )
 
@@ -167,6 +173,12 @@ func Validate(s Software) []error {
 	}
 	if s.Homepage != "" && !validHomepage(s.Homepage) {
 		add("homepage %q must be an https address", s.Homepage)
+	}
+	if s.Flatpak != "" && !flatpakRe.MatchString(s.Flatpak) {
+		add("flatpak %q must be an application ID, like org.example.App", s.Flatpak)
+	}
+	if c := s.VersionCommand; len(c) == 1 || len(c) > 1 && (c[0] != path.Base(c[0]) || !validRelPath(c[0])) {
+		add("version_command must be a plain command name and its arguments, got %q", c)
 	}
 	scope := s.Scope
 	if scope == "" {

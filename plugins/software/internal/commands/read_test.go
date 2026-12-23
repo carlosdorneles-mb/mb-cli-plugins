@@ -3,6 +3,7 @@ package commands
 import (
 	"bytes"
 	"context"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -20,13 +21,14 @@ const plat = catalog.Platform("linux/amd64")
 type fakeRunner struct {
 	mu    sync.Mutex
 	calls []verify.Cmd
+	out   string
 }
 
 func (r *fakeRunner) Run(_ context.Context, c verify.Cmd) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, c)
-	return "", nil
+	return r.out, nil
 }
 
 type fixture struct {
@@ -64,6 +66,7 @@ func newFixture(t *testing.T, cat map[string]catalog.Software, recs ...store.Rec
 	f := &fixture{runner: &fakeRunner{}}
 	f.svc = &installer.Service{
 		Catalog: cat, Layout: l, Runner: f.runner, Platform: plat,
+		LookPath: func(string) (string, error) { return "", exec.ErrNotFound },
 		CanSudo: func(context.Context) bool {
 			t.Error("CanSudo (may prompt) called by a read-only command")
 			return false
@@ -153,8 +156,10 @@ func TestList_NeverRunsSudo(t *testing.T) {
 	if err := List(context.Background(), f.env(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.runner.calls) != 0 {
-		t.Fatalf("calls = %v, want none: a sudo probe can take seconds", f.runner.calls)
+	for _, c := range f.runner.calls {
+		if c.Name == "sudo" {
+			t.Fatalf("ran %v: a sudo probe can take seconds", c)
+		}
 	}
 }
 

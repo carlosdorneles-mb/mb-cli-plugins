@@ -9,6 +9,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"sync"
 	"text/tabwriter"
 
 	"software/internal/catalog"
@@ -49,7 +50,7 @@ func orDash(s string) string {
 // List prints the catalog with each installed version and status. Software
 // with no download for this machine is left out unless it is installed or
 // --all (MB_FLAG_ALL) is given.
-func List(_ context.Context, e Env, args []string) error {
+func List(ctx context.Context, e Env, args []string) error {
 	if len(args) != 0 {
 		return fmt.Errorf("usage: list [--all]")
 	}
@@ -64,25 +65,54 @@ func List(_ context.Context, e Env, args []string) error {
 	var rows []listRow
 	tw := table(&buf)
 	fmt.Fprintln(tw, "NAME\tKIND\tRECOMMENDED\tINSTALLED\tSTATUS")
+	var names []string
 	for _, name := range sortedNames(e.Svc.Catalog) {
-		sw := e.Svc.Catalog[name]
-		rec, installed := st.Records[name]
-		target, runs := sw.RecommendedFor(host)
-		if !all && !installed && !runs {
-			continue
+		_, installed := st.Records[name]
+		_, runs := e.Svc.Catalog[name].RecommendedFor(host)
+		if all || installed || runs {
+			names = append(names, name)
 		}
-		status := "unavailable"
-		if runs {
-			status = listStatus(sw, target, host.Platform, rec, installed)
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", name, sw.Kind, orDash(target), orDash(rec.Version), status)
-		rows = append(rows, listRow{name, sw.Homepage, status, statusColor(status)})
+	}
+	// In parallel: reading the version of a copy from outside runs it.
+	states := make([]state, len(names))
+	var wg sync.WaitGroup
+	for i, name := range names {
+		wg.Go(func() { states[i] = currentState(ctx, e, st, e.Svc.Catalog[name]) })
+	}
+	wg.Wait()
+	for i, name := range names {
+		sw, s := e.Svc.Catalog[name], states[i]
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", name, sw.Kind, orDash(s.target), orDash(s.version), s.status)
+		rows = append(rows, listRow{name, sw.Homepage, s.status, statusColor(s.status)})
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
 	_, err = io.WriteString(e.Out, paintList(buf.String(), rows, e.Color, e.Links))
 	return err
+}
+
+const statusOutside = "installed outside mb"
+
+// state is a software on this machine. version is the installed one, by this
+// plugin or not; outside is where a copy it did not install is.
+type state struct{ target, version, status, outside string }
+
+func currentState(ctx context.Context, e Env, st store.State, sw catalog.Software) state {
+	rec, installed := st.Records[sw.Name]
+	target, runs := sw.RecommendedFor(e.Svc.CurrentHost())
+	s := state{target: target, version: rec.Version, status: "unavailable"}
+	if !runs {
+		return s
+	}
+	if !installed {
+		if found := e.Svc.FoundOutside(ctx, sw, target, e.Getenv); found.Where != "" {
+			s.version, s.status, s.outside = found.Version, statusOutside, found.Where
+			return s
+		}
+	}
+	s.status = listStatus(sw, target, e.Svc.CurrentPlatform(), rec, installed)
+	return s
 }
 
 // listStatus compares the record with target, the version update would install.

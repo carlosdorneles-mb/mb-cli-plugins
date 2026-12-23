@@ -34,7 +34,7 @@ type Service struct {
 	// OS and OSVersion are the system release, as in catalog.Host.
 	OS, OSVersion string
 	CanSudo       func(context.Context) bool
-	// LookPath finds brew; nil means exec.LookPath.
+	// LookPath finds a command in the PATH; nil means exec.LookPath.
 	LookPath func(string) (string, error)
 	Log      func(level, msg string, attrs ...string)
 }

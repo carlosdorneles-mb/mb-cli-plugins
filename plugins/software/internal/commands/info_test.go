@@ -2,6 +2,8 @@ package commands
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -81,5 +83,31 @@ func TestInfo_ColorOnlyStyles(t *testing.T) {
 	from := func(s string) string { return s[strings.Index(s, "Status:"):] }
 	if got := regexp.MustCompile("\x1b\\[[0-9]*m").ReplaceAllString(colored, ""); from(got) != from(plain) {
 		t.Errorf("color changed the text:\n%s\nwant\n%s", got, plain)
+	}
+}
+
+func TestListAndInfo_InstalledOutside(t *testing.T) {
+	t.Parallel()
+	v := ver(plat)
+	a := v.Artifacts[plat]
+	a.Bin = []string{"tool"}
+	v.Artifacts[plat] = a
+	v.Verify = &catalog.Verify{Type: "command", Bin: "tool"}
+	f := newFixture(t, map[string]catalog.Software{"tool": sw("tool", "cli", "user", "1", map[string]catalog.Version{"1": v})})
+	bin := filepath.Join(t.TempDir(), "tool")
+	if err := os.WriteFile(bin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.LookPath = func(string) (string, error) { return bin, nil }
+	f.runner.out = "tool 0.9.1\n"
+	if got := statusOf(t, f, "tool"); got != "installed outside mb" {
+		t.Errorf("status = %q", got)
+	}
+	if row := rowsByName(f.out.String())["tool"]; row[3] != "0.9.1" {
+		t.Errorf("row = %v, want version 0.9.1", row)
+	}
+	got := infoOf(t, f, false)
+	if !strings.Contains(got, "Installed:    0.9.1, outside mb ("+bin+")\n") || strings.Contains(got, "mb software install") {
+		t.Errorf("info =\n%s", got)
 	}
 }
