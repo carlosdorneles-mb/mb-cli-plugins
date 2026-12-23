@@ -7,6 +7,9 @@ kind: cli
 hidden: true
 # Ubuntu gets the official Docker package of its own release. For macOS Docker
 # publishes no hash of the standalone client, so it gets the brew formula.
+upstream:
+  apt: https://download.docker.com/linux/ubuntu/dists/resolute/stable/binary-amd64/Packages
+  package: docker-ce-cli
 recommended: 29.10.2-1~ubuntu.26.04~resolute
 versions:
   29.10.2-1~ubuntu.26.04~resolute:

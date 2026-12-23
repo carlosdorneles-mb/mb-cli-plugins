@@ -637,6 +637,24 @@ func TestValidate_VersionCommand(t *testing.T) {
 	}
 }
 
+func TestValidate_Upstream(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		up Upstream
+		ok bool
+	}{
+		{Upstream{"https://apt.example.com/Packages", "tool"}, true},
+		{Upstream{"http://apt.example.com/Packages", "tool"}, false},
+		{Upstream{"https://apt.example.com/Packages", ""}, false},
+	} {
+		s := goodSoftware()
+		s.Upstream = &tc.up
+		if errs := Validate(s); (len(errs) == 0) != tc.ok {
+			t.Errorf("%+v: %v", tc.up, errs)
+		}
+	}
+}
+
 func TestValidate_Flatpak(t *testing.T) {
 	t.Parallel()
 	for id, ok := range map[string]bool{

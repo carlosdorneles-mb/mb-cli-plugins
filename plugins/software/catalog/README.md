@@ -6,6 +6,7 @@ Aqui está o passo a passo de manutenção. A tabela completa de campos fica em 
 
 | Quero | Vá para |
 |---|---|
+| Saber quais softwares têm versão nova | [Procurar versões novas](#procurar-versões-novas) |
 | Publicar uma versão nova de um software que já existe | [Atualizar a versão](#atualizar-a-versão) |
 | Incluir um software | [Adicionar um software](#adicionar-um-software) |
 | Tirar uma versão ou um software | [Revogar ou remover](#revogar-ou-remover) |
@@ -31,6 +32,37 @@ As pastas existem só para achar os arquivos: não aparecem em nenhum comando, e
 | `utilities/` | O que não cabe nas outras |
 
 O nome do software é único no catálogo todo, mesmo em pastas diferentes. Só vale um nível de pasta: um YAML mais fundo é erro. Para criar uma pasta, basta pôr um arquivo nela e acrescentar a linha nesta tabela.
+
+## Procurar versões novas
+
+```sh
+make catalog-outdated
+```
+
+O comando compara a versão do catálogo com a mais nova de cada fabricante. Ele só lê: não muda nenhum arquivo. O que pede atenção vem primeiro:
+
+| `STATUS` | O que fazer |
+|---|---|
+| `outdated` | Há versão nova. Siga [Atualizar a versão](#atualizar-a-versão). |
+| `failed` | A fonte não respondeu, e o motivo está no fim. Rode de novo; o comando sai com erro. |
+| `check by hand` | O comando não sabe consultar esse fabricante. Veja no site dele. |
+| `newer than published` | O catálogo está à frente da fonte. Confira se o fabricante retirou a versão. |
+| `ok` | Está na versão mais nova. |
+
+Um software que vem de lugares diferentes em cada sistema tem uma linha por fonte: o `docker-cli` tem a do apt e a do brew.
+
+De onde vem a versão mais nova:
+
+- **GitHub, brew e PyPI:** o comando descobre pela `url`, pela `formula` e pelo `package` do YAML. No GitHub, vale o release marcado como `latest`, então pré-lançamento não conta.
+- **`.deb` do repositório do fabricante:** declare `upstream`, no software:
+
+  ```yaml
+  upstream:
+    apt: https://download.docker.com/linux/ubuntu/dists/resolute/stable/binary-amd64/Packages
+    package: docker-ce-cli
+  ```
+
+  Com uma versão por Ubuntu, use o índice do Ubuntu da versão `recommended`. Só ela é comparada.
 
 ## Atualizar a versão
 

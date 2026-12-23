@@ -5,6 +5,9 @@ kind: cli
 scope: system
 # The package depends on both, and Ubuntu has neither.
 companions: [containerd, docker-cli]
+upstream:
+  apt: https://download.docker.com/linux/ubuntu/dists/resolute/stable/binary-amd64/Packages
+  package: docker-ce
 recommended: 29.10.2-1~ubuntu.26.04~resolute
 versions:
   29.10.2-1~ubuntu.26.04~resolute:

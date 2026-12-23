@@ -3,7 +3,7 @@ MB ?= mb
 MARKETPLACE := $(shell awk '$$1 == "name:" {print $$2; exit}' marketplace.yaml)
 
 .DEFAULT_GOAL := help
-.PHONY: help new dev link unlink build status validate tags release catalog-hash
+.PHONY: help new dev link unlink build status validate tags release catalog-hash catalog-outdated
 
 # help lists every target that has a "## description" on its line, in file order, under the "##@ Group"
 # headings. Color only on a terminal and without NO_COLOR (https://no-color.org).
@@ -12,7 +12,7 @@ help: ## Show this help
 	awk -v color=$$color 'BEGIN { FS = ":.*## "; if (color) { b = "\033[1m"; t = "\033[36m"; d = "\033[2m"; n = "\033[0m" } \
 	    printf "%sUsage:%s make %s<target>%s %s[VAR=value]%s\n", b, n, t, n, d, n } \
 	  /^##@ / { printf "\n%s%s%s\n", b, substr($$0, 5), n; next } \
-	  /^[a-zA-Z0-9][a-zA-Z0-9_-]*:.*## / { printf "  %s%-14s%s %s\n", t, $$1, n, $$2 }' $(MAKEFILE_LIST)
+	  /^[a-zA-Z0-9][a-zA-Z0-9_-]*:.*## / { printf "  %s%-17s%s %s\n", t, $$1, n, $$2 }' $(MAKEFILE_LIST)
 
 ##@ Plugins
 
@@ -65,3 +65,6 @@ release: ## Build the binaries of every compiled plugin (plugins with a Makefile
 
 catalog-hash: ## Print the sha256 of a download for the software catalog: make catalog-hash URL=<https-url>
 	@$(MAKE) --no-print-directory -C plugins/software catalog-hash URL="$(URL)"
+
+catalog-outdated: ## Compare the versions of the software catalog with the ones the vendors publish
+	@$(MAKE) --no-print-directory -C plugins/software catalog-outdated

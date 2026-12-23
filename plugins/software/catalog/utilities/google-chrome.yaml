@@ -4,6 +4,9 @@ homepage: https://www.google.com/chrome/
 kind: app
 update_only: true
 version_command: [google-chrome-stable, --version]
+upstream:
+  apt: https://dl.google.com/linux/chrome/deb/dists/stable/main/binary-amd64/Packages
+  package: google-chrome-stable
 recommended: 159.0.8154.112
 versions:
   159.0.8154.112:

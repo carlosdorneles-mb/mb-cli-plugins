@@ -4,6 +4,9 @@ homepage: https://containerd.io
 kind: cli
 scope: system
 hidden: true
+upstream:
+  apt: https://download.docker.com/linux/ubuntu/dists/resolute/stable/binary-amd64/Packages
+  package: containerd.io
 recommended: 2.4.3-1~ubuntu.26.04~resolute
 versions:
   2.4.3-1~ubuntu.26.04~resolute:

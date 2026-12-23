@@ -1,6 +1,6 @@
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: release test catalog-check catalog-hash
+.PHONY: release test catalog-check catalog-hash catalog-outdated
 # The CI runs release before it tags a version, so a catalog that fails the
 # check never reaches a tag: one bad file would break every command for
 # everyone, and mb plugins validate knows nothing about catalog/.
@@ -22,3 +22,8 @@ catalog-check:
 catalog-hash:
 	@test -n "$(URL)" || { echo "usage: make catalog-hash URL=<https-url>" >&2; exit 2; }
 	@go run ./tools/cataloghash "$(URL)"
+
+# Compares each recommended version with the newest one the vendor publishes.
+# Exits 1 only when a source did not answer.
+catalog-outdated:
+	@go run ./tools/catalogoutdated catalog

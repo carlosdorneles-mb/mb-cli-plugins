@@ -3,6 +3,9 @@ description: Claude desktop app (Linux beta, installed system-wide)
 homepage: https://claude.com/download
 kind: app
 scope: system
+upstream:
+  apt: https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages
+  package: claude-desktop
 recommended: 19.56994.1
 versions:
   19.56994.1:

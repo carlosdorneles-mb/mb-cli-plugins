@@ -29,10 +29,11 @@ tools/cataloghash/   sha256 de um download, para o catálogo
 | `gofmt -l . && go vet ./... && go test -race ./...` | plugin | Formato, análise e testes |
 | `make catalog-check` | plugin | Valida todos os YAMLs do catálogo |
 | `make catalog-hash URL=<url>` | plugin | Imprime o `sha256` de um download |
+| `make catalog-outdated` | plugin ou raiz | Compara o catálogo com a versão mais nova de cada fabricante. Usa a rede |
 | `make build` | raiz | Compila o binário desta máquina. Rode depois de mudar Go |
 | `make validate` | raiz | Confere o manifest e a versão do plugin |
 
-Antes de dar a tarefa como pronta, rode todos, menos o `catalog-hash`.
+Antes de dar a tarefa como pronta, rode todos, menos o `catalog-hash` e o `catalog-outdated`.
 
 ## Testar sem mexer na máquina
 

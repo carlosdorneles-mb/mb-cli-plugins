@@ -86,6 +86,14 @@ type Version struct {
 	Extras    `yaml:",inline"`
 }
 
+// Upstream is where the vendor publishes the versions of the .deb files, for
+// make catalog-outdated. Other downloads say it by themselves.
+type Upstream struct {
+	// Apt is the Packages index of the vendor's repository, uncompressed.
+	Apt     string `yaml:"apt"`
+	Package string `yaml:"package"`
+}
+
 // Software is one catalog entry.
 type Software struct {
 	Name        string `yaml:"name"`
@@ -101,6 +109,9 @@ type Software struct {
 	// linking to one of them. mb then uses that same folder, so the copy of
 	// either is the copy of both.
 	VersionsDir string `yaml:"versions_dir"`
+	// Upstream is only for whoever maintains the catalog: the plugin never
+	// reads it.
+	Upstream *Upstream `yaml:"upstream"`
 	// Hidden keeps it out of the lists until it is installed; every command
 	// still takes its name.
 	Hidden bool `yaml:"hidden"`
@@ -245,6 +256,9 @@ func Validate(s Software) []error {
 	}
 	if c := s.VersionCommand; len(c) == 1 || len(c) > 1 && (c[0] != path.Base(c[0]) || !validRelPath(c[0])) {
 		add("version_command must be a plain command name and its arguments, got %q", c)
+	}
+	if u := s.Upstream; u != nil && (!validHomepage(u.Apt) || u.Package == "") {
+		add("upstream needs apt, the https address of a Packages index, and package")
 	}
 	if s.VersionsDir != "" {
 		if !versionsDirRe.MatchString(s.VersionsDir) {

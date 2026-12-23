@@ -5,6 +5,9 @@ version_command: [redis-cli, --version]
 kind: cli
 # Ubuntu gets the official Redis package. The official macOS build needs
 # Homebrew's OpenSSL and has no Intel version, so macOS gets the brew formula.
+upstream:
+  apt: https://packages.redis.io/deb/dists/noble/main/binary-amd64/Packages
+  package: redis-tools
 recommended: 8.12.2-1rl1~noble1
 versions:
   8.12.2-1rl1~noble1:

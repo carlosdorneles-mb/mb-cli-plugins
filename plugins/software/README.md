@@ -469,6 +469,7 @@ versions:
 | `versions_dir` | Opcional: a pasta em que o instalador oficial guarda cada versão como um arquivo com o nome dela (`~/.local/share/claude/versions`). O plugin instala ali, no lugar de `~/.local/opt`, e assume a cópia que o instalador oficial deixou. Fica dois ou mais níveis abaixo de `~/.local/share/`. Exige `format: binary`, escopo `user` e versões em números (`1.2.3`). Veja [Pasta compartilhada](#pasta-compartilhada-com-o-instalador-oficial). |
 | `companions` | Opcional: nomes de outros softwares do catálogo de que este depende para funcionar (`[podman]`). Pode ficar no software, na versão ou no artefato. Veja [Declarar complementos](#declarar-complementos). |
 | `setup` | Opcional: comandos de configuração, antes ou depois de instalar, atualizar e remover. Pode ficar no software, na versão ou no artefato. Veja [Declarar configuração](#declarar-configuração). |
+| `upstream` | Opcional, só para quem mantém o catálogo: onde o fabricante publica as versões do `.deb`. Leva `apt` (endereço `https` do índice `Packages`, sem compressão, do Ubuntu da versão `recommended`) e `package` (nome do pacote). Quem lê é o `make catalog-outdated`; o plugin ignora. |
 | `hidden` | Opcional: `true` tira o software do `list`, das listas de escolha e do <kbd>Tab</kbd> enquanto ele não está instalado. Os comandos continuam aceitando o nome, então não serve para impedir a instalação: para isso, use `revoked`. |
 | `update_only` | Opcional: `true` para um software que já vem nas máquinas. O `update <software>` atualiza a cópia que existe, e o `install` recusa. Ele fica fora do `list` de quem não o tem. Todos os artefatos têm de ser `.deb` de escopo `system`, e ele não pode ser complemento de outro. |
 | `recommended` | No software, a versão recomendada (obrigatório). Num artefato, `recommended: true` torna aquela versão a recomendada só naquela plataforma, no lugar da do software, mesmo sendo mais nova que ela. No máximo uma versão por plataforma, e não pode ser `revoked`. |
@@ -682,6 +683,7 @@ Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~
     make test                 # go test ./...
     make catalog-check        # valida a pasta catalog/
     make catalog-hash URL=... # sha256 de um download
+    make catalog-outdated     # compara o catálogo com as versões dos fabricantes
     make release              # catalog-check e os binários em bin/ (linux e darwin, amd64 e arm64)
 
 Os comandos do manifest rodam `run/<comando>.sh`, que executa `bin/software-<os>-<arch>`. O comando oculto `binary` lista esses binários nas chaves `<os>/<arch>` do `run`: é isso que diz ao `mb` que eles são gerados pelo CI, então ficam fora da regra de subir a versão e o `mb plugins validate --release` exige os quatro na tag. Não apague esse comando. O `bin/` fica no `.gitignore` e nunca vai para a `main`.
