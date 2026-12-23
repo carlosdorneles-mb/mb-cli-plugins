@@ -1,0 +1,40 @@
+name: nvm
+description: Node.js version manager (a shell function, loaded by the init line)
+homepage: https://github.com/nvm-sh/nvm
+version_command: [nvm, --version]
+kind: cli
+recommended: 0.42.0
+versions:
+  0.42.0:
+    source: github
+    env:
+      NVM_DIR: ~/.nvm
+    artifacts:
+      linux/amd64:
+        url: https://github.com/nvm-sh/nvm/archive/refs/tags/v0.42.0.tar.gz
+        sha256: aa3cfce7e2e7f408da315c25b4558be540b1f7372e3894f342be853a1f7e3b4d
+        format: tar.gz
+        init: nvm-0.42.0/nvm.sh
+        env_links:
+          NVM_DIR: [nvm-0.42.0/nvm-exec, nvm-0.42.0/nvm.sh]
+      linux/arm64:
+        url: https://github.com/nvm-sh/nvm/archive/refs/tags/v0.42.0.tar.gz
+        sha256: aa3cfce7e2e7f408da315c25b4558be540b1f7372e3894f342be853a1f7e3b4d
+        format: tar.gz
+        init: nvm-0.42.0/nvm.sh
+        env_links:
+          NVM_DIR: [nvm-0.42.0/nvm-exec, nvm-0.42.0/nvm.sh]
+      darwin/amd64:
+        url: https://github.com/nvm-sh/nvm/archive/refs/tags/v0.42.0.tar.gz
+        sha256: aa3cfce7e2e7f408da315c25b4558be540b1f7372e3894f342be853a1f7e3b4d
+        format: tar.gz
+        init: nvm-0.42.0/nvm.sh
+        env_links:
+          NVM_DIR: [nvm-0.42.0/nvm-exec, nvm-0.42.0/nvm.sh]
+      darwin/arm64:
+        url: https://github.com/nvm-sh/nvm/archive/refs/tags/v0.42.0.tar.gz
+        sha256: aa3cfce7e2e7f408da315c25b4558be540b1f7372e3894f342be853a1f7e3b4d
+        format: tar.gz
+        init: nvm-0.42.0/nvm.sh
+        env_links:
+          NVM_DIR: [nvm-0.42.0/nvm-exec, nvm-0.42.0/nvm.sh]

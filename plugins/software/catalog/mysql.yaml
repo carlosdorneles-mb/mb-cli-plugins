@@ -1,0 +1,69 @@
+name: mysql
+description: MySQL command-line client
+homepage: https://www.mysql.com
+version_command: [mysql, --version]
+kind: cli
+# MySQL has no arm64 package for Ubuntu, so Ubuntu gets the package of its own
+# release, from the permanent Launchpad copy.
+recommended: 8.4.13.1
+versions:
+  8.4.13.1:
+    source: url
+    os:
+      macos: ">=14"
+    verify:
+      type: command
+      bin: mysql
+    artifacts:
+      darwin/arm64:
+        url: https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-macos15-arm64.tar.gz
+        sha256: 037e10356421005ad693e62dba823912861f5949facfe7aeca56626d29e01b89
+        format: tar.gz
+        bin: [mysql-8.4.13.1-macos15-arm64/bin/mysql]
+  8.4.11:                        # the last 8.4 with an Intel build
+    source: url
+    os:
+      macos: ">=14"
+    verify:
+      type: command
+      bin: mysql
+    artifacts:
+      darwin/amd64:
+        url: https://cdn.mysql.com/archives/mysql-8.4/mysql-8.4.11-macos15-x86_64.tar.gz
+        sha256: 90e8aea10698d01b978f0179e72e8d5e2cbe9f9bd5771e88b0b75d7c82244d3f
+        format: tar.gz
+        bin: [mysql-8.4.11-macos15-x86_64/bin/mysql]
+  8.4.13.1-0ubuntu0.26.04.1:
+    source: url
+    os:
+      ubuntu: "26.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/mysql-client-core_8.4.13.1-0ubuntu0.26.04.1_amd64.deb
+        sha256: c1ef9146e985b55a6231bc2384aafce4053f29ea621f437d73e744ff55428042
+        format: deb
+        scope: system
+      linux/arm64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/mysql-client-core_8.4.13.1-0ubuntu0.26.04.1_arm64.deb
+        sha256: 2a414799b8a309f8e6fce6fd3a4ee57615cedcb5acab9dace73241135f822c7e
+        format: deb
+        scope: system
+  8.0.46-0ubuntu0.24.04.6:
+    source: url
+    os:
+      ubuntu: "24.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/mysql-client-core-8.0_8.0.46-0ubuntu0.24.04.6_amd64.deb
+        sha256: 0e53a8375b38021ca02c412f0d3028e649bc7a405a248ddfb3a923cca344a622
+        format: deb
+        scope: system
+      linux/arm64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/mysql-client-core-8.0_8.0.46-0ubuntu0.24.04.6_arm64.deb
+        sha256: 06c16838670a1fc5c0f857c10ff14edf751b42f6bbb0ee236d3d0e4d0596e325
+        format: deb
+        scope: system

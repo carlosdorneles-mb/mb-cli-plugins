@@ -1,0 +1,30 @@
+name: docker-desktop
+description: Docker Desktop (on Linux, system-wide; needs the Docker apt repository)
+homepage: https://www.docker.com/products/docker-desktop/
+kind: app
+recommended: 4.99.0
+versions:
+  4.99.0:
+    source: url
+    artifacts:
+      darwin/amd64:
+        url: https://desktop.docker.com/mac/main/amd64/245822/Docker.dmg
+        sha256: 0584a21e7503a4e12e25c7c829ef9439ceca6f453842e47ade9d1961c2fbd2af
+        format: dmg
+        app: Docker
+        verify:
+          type: plist
+      darwin/arm64:
+        url: https://desktop.docker.com/mac/main/arm64/245822/Docker.dmg
+        sha256: 0ede7f9917b55c396a17b03c069cadf457a7d21904bc264c6d398fe132da7fb9
+        format: dmg
+        app: Docker
+        verify:
+          type: plist
+      linux/amd64:
+        url: https://desktop.docker.com/linux/main/amd64/245822/docker-desktop-amd64.deb
+        sha256: e0f82d16eda165fe2115b40906c91a2f9100aff509daefcf3ce2e17e89703582
+        format: deb
+        scope: system
+        verify:
+          type: dpkg

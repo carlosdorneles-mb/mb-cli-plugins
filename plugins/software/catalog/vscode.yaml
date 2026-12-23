@@ -1,0 +1,39 @@
+name: vscode
+description: Visual Studio Code editor
+homepage: https://code.visualstudio.com
+flatpak: com.visualstudio.code
+version_command: [code, --version]
+kind: app
+recommended: 1.151.1
+versions:
+  1.151.1:
+    source: url
+    artifacts:
+      linux/amd64:
+        url: https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/code_1.151.1-1797643246_amd64.deb
+        sha256: a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93
+        format: deb
+        bin: [usr/share/code/bin/code]
+        verify:
+          type: dpkg
+      linux/arm64:
+        url: https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/code_1.151.1-1797642995_arm64.deb
+        sha256: 16d0eb1e2c41cb04c049dfb140017bc4123321b2408388ef57f3ef1f384945ee
+        format: deb
+        bin: [usr/share/code/bin/code]
+        verify:
+          type: dpkg
+      darwin/amd64:
+        url: https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCode-darwin.zip
+        sha256: fefeda8bc56185c816290a444ec71713c9e3f4d1c32c609ba05a5dd73f57d1af
+        format: zip
+        app: Visual Studio Code
+        verify:
+          type: plist
+      darwin/arm64:
+        url: https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCode-darwin-arm64.zip
+        sha256: c802ae7f615d363eb5c1b7e69618b8abf5d7423be6cf513966054431a018e643
+        format: zip
+        app: Visual Studio Code
+        verify:
+          type: plist

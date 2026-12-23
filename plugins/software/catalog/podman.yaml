@@ -1,0 +1,60 @@
+name: podman
+description: Daemonless container engine
+homepage: https://podman.io
+kind: cli
+scope: system
+setup:
+  after_install:
+    # The installer's folder is not in the PATH of the current session.
+    - run: [/opt/podman/bin/podman, machine, init, --now]
+      description: Create and start the virtual machine that runs the containers
+      os: macos
+# The project publishes no Linux build of the engine, only a remote client, so
+# Ubuntu gets the package of its own release, from the permanent Launchpad copy.
+# Each machine takes the newest version that fits it.
+recommended: 6.2.1
+versions:
+  6.2.1:
+    source: github
+    artifacts:
+      darwin/arm64:
+        url: https://github.com/containers/podman/releases/download/v6.2.1/podman-installer-macos-arm64.pkg
+        sha256: bb8983a683ba4ef09c5fc468dc25ac9e68e50caa614a7620a95fbd37d7fb7408
+        format: pkg
+  5.8.11:                        # Podman 6 has no Intel installer
+    source: github
+    artifacts:
+      darwin/amd64:
+        url: https://github.com/containers/podman/releases/download/v5.8.11/podman-installer-macos-amd64.pkg
+        sha256: a564e3ebb73dba10ae581781a02c3eec1b0c52bcd22b87051e9a3e68a65de308
+        format: pkg
+  5.7.0+ds2-3build1:
+    source: url
+    os:
+      ubuntu: "26.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/podman_5.7.0+ds2-3build1_amd64.deb
+        sha256: bc8fbe3c31f0904550a9e6cb32363643fd34ad9b78553fda233b50caef2e11bd
+        format: deb
+      linux/arm64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/podman_5.7.0+ds2-3build1_arm64.deb
+        sha256: 0e90a3ecd313d876a69fc498e69ac6c0650ff0cb6bc77906e203fe9a91192d90
+        format: deb
+  4.9.3+ds1-1ubuntu0.2:
+    source: url
+    os:
+      ubuntu: "24.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/podman_4.9.3+ds1-1ubuntu0.2_amd64.deb
+        sha256: e5c1c37e387ed14c352a744a75fbb79fb2f82573ca7bf36886e3b7333fc9ef1a
+        format: deb
+      linux/arm64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/podman_4.9.3+ds1-1ubuntu0.2_arm64.deb
+        sha256: 6b9e294f0b5b1a94a2fecda57c385cd164a6b2199345303769e99b8aa328c8e5
+        format: deb

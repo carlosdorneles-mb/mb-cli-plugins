@@ -1,0 +1,36 @@
+name: jetbrains-toolbox
+description: Manager for JetBrains IDEs
+homepage: https://www.jetbrains.com/toolbox-app/
+version_command: [jetbrains-toolbox, --version]
+kind: app
+recommended: 3.10.1.90348
+versions:
+  3.10.1.90348:
+    source: url
+    artifacts:
+      linux/amd64:
+        url: https://download.jetbrains.com/toolbox/jetbrains-toolbox-3.10.1.90348.tar.gz
+        sha256: dfeb91f2ac63c2aa660fc0cf8d6a815006a978b3ad2ea43473f5a89ce0d6f734
+        format: tar.gz
+        bin: [jetbrains-toolbox-3.10.1.90348/bin/jetbrains-toolbox]
+        verify:
+          type: command
+          bin: jetbrains-toolbox
+      linux/arm64:
+        url: https://download.jetbrains.com/toolbox/jetbrains-toolbox-3.10.1.90348-arm64.tar.gz
+        sha256: 7577c9deebd4380edd8bfd5efe6e7f15d3a846e40e276612b54e2e6d8bbdb64e
+        format: tar.gz
+        bin: [jetbrains-toolbox-3.10.1.90348-arm64/bin/jetbrains-toolbox]
+        verify:
+          type: command
+          bin: jetbrains-toolbox
+      darwin/amd64:
+        url: https://download.jetbrains.com/toolbox/jetbrains-toolbox-3.10.1.90348.dmg
+        sha256: 8fdd26b40e58fa20d8b7f56167df148c9abf0e26957155a1024b40d7a8d17f9a
+        format: dmg
+        app: JetBrains Toolbox
+      darwin/arm64:
+        url: https://download.jetbrains.com/toolbox/jetbrains-toolbox-3.10.1.90348-arm64.dmg
+        sha256: d062487994410b3e822b3854a586e546166fdf8e82b0adb27d9eef1c0cf16100
+        format: dmg
+        app: JetBrains Toolbox

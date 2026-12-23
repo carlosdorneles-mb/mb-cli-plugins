@@ -1,0 +1,32 @@
+name: uv
+description: Python package and project manager
+homepage: https://docs.astral.sh/uv
+kind: cli
+recommended: 0.14.0
+versions:
+  0.14.0:
+    source: github
+    verify:
+      type: command
+      bin: uv
+    artifacts:
+      linux/amd64:
+        url: https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz
+        sha256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+        format: tar.gz
+        bin: [uv-x86_64-unknown-linux-gnu/uv, uv-x86_64-unknown-linux-gnu/uvx]
+      linux/arm64:
+        url: https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-unknown-linux-gnu.tar.gz
+        sha256: 8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
+        format: tar.gz
+        bin: [uv-aarch64-unknown-linux-gnu/uv, uv-aarch64-unknown-linux-gnu/uvx]
+      darwin/amd64:
+        url: https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-apple-darwin.tar.gz
+        sha256: 07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45
+        format: tar.gz
+        bin: [uv-x86_64-apple-darwin/uv, uv-x86_64-apple-darwin/uvx]
+      darwin/arm64:
+        url: https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz
+        sha256: 9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1
+        format: tar.gz
+        bin: [uv-aarch64-apple-darwin/uv, uv-aarch64-apple-darwin/uvx]

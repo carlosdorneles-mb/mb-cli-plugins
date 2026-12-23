@@ -1,0 +1,22 @@
+name: bruno
+description: Open-source API client (Linux .deb, installed in user space)
+homepage: https://www.usebruno.com
+flatpak: com.usebruno.Bruno
+kind: app
+recommended: 4.4.0
+versions:
+  4.4.0:
+    source: github
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://github.com/usebruno/bruno/releases/download/v4.4.0/bruno_4.4.0_amd64_linux.deb
+        sha256: 5d9e05b4fd2c4ecfbf24fc4280622d4c3a17db22c5ab709eea8ab13db46cf2a0
+        format: deb
+        bin: [opt/Bruno/bruno]
+      linux/arm64:
+        url: https://github.com/usebruno/bruno/releases/download/v4.4.0/bruno_4.4.0_arm64_linux.deb
+        sha256: 0264f6bd80deec178e89bdbe229e41747fa59e6fce1ef9bf9f3764924f362d7c
+        format: deb
+        bin: [opt/Bruno/bruno]

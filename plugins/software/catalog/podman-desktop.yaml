@@ -1,0 +1,60 @@
+name: podman-desktop
+description: Desktop app to manage containers and Podman machines
+homepage: https://podman-desktop.io
+flatpak: io.podman_desktop.PodmanDesktop
+kind: app
+companions: [podman]
+setup:
+  after_install:
+    # The download has no icon file outside the app's own archive.
+    - run:
+        - sh
+        - -c
+        - >-
+          set -e;
+          d="${XDG_DATA_HOME:-$HOME/.local/share}";
+          mkdir -p "$d/applications";
+          printf "%s\n" "[Desktop Entry]" "Type=Application" "Name=Podman Desktop"
+          "Exec=\"$HOME/.local/bin/podman-desktop\" %U" "Icon=application-x-executable"
+          "Categories=Development;"
+          > "$d/applications/podman-desktop.desktop"
+      description: Add the app to the applications menu
+      os: linux
+  after_remove:
+    - run:
+        - sh
+        - -c
+        - >-
+          d="${XDG_DATA_HOME:-$HOME/.local/share}";
+          rm -f "$d/applications/podman-desktop.desktop"
+      description: Take the app out of the applications menu
+      os: linux
+recommended: 1.31.0
+versions:
+  1.31.0:
+    source: github
+    artifacts:
+      linux/amd64:
+        url: https://github.com/podman-desktop/podman-desktop/releases/download/v1.31.0/podman-desktop-1.31.0-x64.tar.gz
+        sha256: 9805871c4a5e4124b1bc0a7a7e411c2814214751a9dc7054d908add9ed405aa8
+        format: tar.gz
+        bin: [podman-desktop-1.31.0-x64/podman-desktop]
+      linux/arm64:
+        url: https://github.com/podman-desktop/podman-desktop/releases/download/v1.31.0/podman-desktop-1.31.0-arm64.tar.gz
+        sha256: 6eaecf04899a858ca81e769298e7c928080335bff5834bfef07dd7f553035d5f
+        format: tar.gz
+        bin: [podman-desktop-1.31.0-arm64/podman-desktop]
+      darwin/amd64:
+        url: https://github.com/podman-desktop/podman-desktop/releases/download/v1.31.0/podman-desktop-1.31.0-x64.dmg
+        sha256: 4f5f4bfd55d187de364b6b5691d3069fa3de62e230bf1dc9d618388fef8e9e47
+        format: dmg
+        app: Podman Desktop
+        verify:
+          type: plist
+      darwin/arm64:
+        url: https://github.com/podman-desktop/podman-desktop/releases/download/v1.31.0/podman-desktop-1.31.0-arm64.dmg
+        sha256: ac35c0adf00c526852a6a5dfe4838eaad5b3413262452dbb31b6dededa5cf596
+        format: dmg
+        app: Podman Desktop
+        verify:
+          type: plist

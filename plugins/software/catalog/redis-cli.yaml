@@ -1,0 +1,31 @@
+name: redis-cli
+description: Redis command-line client
+homepage: https://redis.io
+version_command: [redis-cli, --version]
+kind: cli
+# Ubuntu gets the official Redis package. The official macOS build needs
+# Homebrew's OpenSSL and has no Intel version, so macOS gets the brew formula.
+recommended: 8.12.2-1rl1~noble1
+versions:
+  8.12.2-1rl1~noble1:
+    source: url
+    os:
+      ubuntu: ">=24.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://packages.redis.io/deb/pool/noble/r/re/redis-tools_8.12.2-1rl1~noble1_amd64.deb
+        sha256: 6f0285cf174577ac438b57be692baaba0248424b7176969cca6b6156c8cfad31
+        format: deb
+        bin: [usr/bin/redis-cli]
+      linux/arm64:
+        url: https://packages.redis.io/deb/pool/noble/r/re/redis-tools_8.12.2-1rl1~noble1_arm64.deb
+        sha256: 44c1efdf15ccd6ae22d28e70f211b688d72dc687b6074f854a3761f2143c8736
+        format: deb
+        bin: [usr/bin/redis-cli]
+  8.12.2:
+    source: brew
+    formula: redis
+    verify:
+      type: brew

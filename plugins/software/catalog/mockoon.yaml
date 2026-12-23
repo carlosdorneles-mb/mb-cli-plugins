@@ -1,0 +1,37 @@
+name: mockoon
+description: Mock API server with a desktop interface
+homepage: https://mockoon.com
+kind: app
+recommended: 9.12.0
+versions:
+  9.12.0:
+    source: github
+    artifacts:
+      linux/amd64:
+        url: https://github.com/mockoon/mockoon/releases/download/v9.12.0/mockoon-9.12.0.amd64.deb
+        sha256: c14ea98713a7a37029fa2225fb0a8165b0a90cff7c872f7b1647c427c67617c6
+        format: deb
+        bin: [opt/Mockoon/mockoon]
+        verify:
+          type: dpkg
+      linux/arm64:
+        url: https://github.com/mockoon/mockoon/releases/download/v9.12.0/mockoon-9.12.0.arm64.deb
+        sha256: 88a345884b8a848d332aa1645cd0dd5fe0dd78f52b39d0901d538e2272d7c494
+        format: deb
+        bin: [opt/Mockoon/mockoon]
+        verify:
+          type: dpkg
+      darwin/amd64:
+        url: https://github.com/mockoon/mockoon/releases/download/v9.12.0/mockoon.setup.9.12.0.x64.dmg
+        sha256: 1e23e8a52c06d3b408d984b3a9f723dacedaa13bc384050e197e3d5edeac73ba
+        format: dmg
+        app: Mockoon
+        verify:
+          type: plist
+      darwin/arm64:
+        url: https://github.com/mockoon/mockoon/releases/download/v9.12.0/mockoon.setup.9.12.0.arm64.dmg
+        sha256: 86d8f3a46bbd9ab101161a500646c695f834d5fc0eb1bbaae6254cb2e5836a5e
+        format: dmg
+        app: Mockoon
+        verify:
+          type: plist

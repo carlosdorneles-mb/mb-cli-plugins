@@ -1,0 +1,61 @@
+name: psql
+description: PostgreSQL command-line client
+homepage: https://www.postgresql.org
+version_command: [psql, --version]
+kind: cli
+# PostgreSQL publishes no self-contained Linux client, so Ubuntu gets the
+# package of its own release, from the permanent Launchpad copy.
+recommended: "19.0"
+versions:
+  "19.0":
+    source: url
+    os:
+      macos: ">=14"
+    verify:
+      type: command
+      bin: psql
+    artifacts:
+      darwin/amd64:
+        url: https://get.enterprisedb.com/postgresql/postgresql-19.0-1-osx-binaries.zip
+        sha256: b2d6a09aaea6d8aa0a6c1b431aadbd2395b7cd417c5247e6637aeba5a20b95a1
+        format: zip
+        bin: [pgsql/bin/psql]
+      darwin/arm64:
+        url: https://get.enterprisedb.com/postgresql/postgresql-19.0-1-osx-binaries.zip
+        sha256: b2d6a09aaea6d8aa0a6c1b431aadbd2395b7cd417c5247e6637aeba5a20b95a1
+        format: zip
+        bin: [pgsql/bin/psql]
+  18.7-0ubuntu0.26.04.1:
+    source: url
+    os:
+      ubuntu: "26.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/postgresql-client-18_18.7-0ubuntu0.26.04.1_amd64.deb
+        sha256: 51a612ac4550f1f0d6fcb0bda2feb26c334fa8abc6a6ae07fa18c27eeccd403a
+        format: deb
+        scope: system
+      linux/arm64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/postgresql-client-18_18.7-0ubuntu0.26.04.1_arm64.deb
+        sha256: 02002fed697027f752d6e495fcd1ebe0c6526d83c360c5e7c87d3678ad1764d9
+        format: deb
+        scope: system
+  16.16-0ubuntu0.24.04.1:
+    source: url
+    os:
+      ubuntu: "24.04"
+    verify:
+      type: dpkg
+    artifacts:
+      linux/amd64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/postgresql-client-16_16.16-0ubuntu0.24.04.1_amd64.deb
+        sha256: 035f46ef7c74e717ee1136f6483640ddd7295b516086d5c1df9bf5f840044587
+        format: deb
+        scope: system
+      linux/arm64:
+        url: https://launchpad.net/ubuntu/+archive/primary/+files/postgresql-client-16_16.16-0ubuntu0.24.04.1_arm64.deb
+        sha256: 65cff8a0561d0439e9780750cc1fa941701ba92e73aab63efe1d222e1c32aea1
+        format: deb
+        scope: system

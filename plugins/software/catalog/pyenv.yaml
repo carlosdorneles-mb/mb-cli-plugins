@@ -1,0 +1,32 @@
+name: pyenv
+description: Python version manager (needs pyenv init in the shell)
+homepage: https://github.com/pyenv/pyenv
+kind: cli
+recommended: 2.9.1
+versions:
+  2.9.1:
+    source: github
+    verify:
+      type: command
+      bin: pyenv
+    artifacts:
+      linux/amd64:
+        url: https://github.com/pyenv/pyenv/archive/refs/tags/v2.9.1.tar.gz
+        sha256: aaf864123fb94b64913a71cf79e9e0e3a9cdd26a349ab1cbb5b6b0c4e5716e15
+        format: tar.gz
+        bin: [pyenv-2.9.1/bin/pyenv]
+      linux/arm64:
+        url: https://github.com/pyenv/pyenv/archive/refs/tags/v2.9.1.tar.gz
+        sha256: aaf864123fb94b64913a71cf79e9e0e3a9cdd26a349ab1cbb5b6b0c4e5716e15
+        format: tar.gz
+        bin: [pyenv-2.9.1/bin/pyenv]
+      darwin/amd64:
+        url: https://github.com/pyenv/pyenv/archive/refs/tags/v2.9.1.tar.gz
+        sha256: aaf864123fb94b64913a71cf79e9e0e3a9cdd26a349ab1cbb5b6b0c4e5716e15
+        format: tar.gz
+        bin: [pyenv-2.9.1/bin/pyenv]
+      darwin/arm64:
+        url: https://github.com/pyenv/pyenv/archive/refs/tags/v2.9.1.tar.gz
+        sha256: aaf864123fb94b64913a71cf79e9e0e3a9cdd26a349ab1cbb5b6b0c4e5716e15
+        format: tar.gz
+        bin: [pyenv-2.9.1/bin/pyenv]

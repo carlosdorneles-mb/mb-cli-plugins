@@ -1,0 +1,60 @@
+name: postman
+description: API platform and HTTP client
+homepage: https://www.postman.com
+flatpak: com.getpostman.Postman
+kind: app
+setup:
+  after_install:
+    - run:
+        - sh
+        - -c
+        - >-
+          set -e;
+          d="${XDG_DATA_HOME:-$HOME/.local/share}";
+          mkdir -p "$d/applications" "$d/icons";
+          app="$(dirname "$(readlink -f "$HOME/.local/bin/Postman")")";
+          cp "$app/resources/app/assets/icon.png" "$d/icons/postman.png";
+          printf "%s\n" "[Desktop Entry]" "Type=Application" "Name=Postman"
+          "Exec=\"$HOME/.local/bin/Postman\" %U" "Icon=$d/icons/postman.png"
+          "Categories=Development;" "MimeType=x-scheme-handler/postman;" "StartupWMClass=postman"
+          > "$d/applications/postman.desktop"
+      description: Add the app to the applications menu
+      os: linux
+  after_remove:
+    - run:
+        - sh
+        - -c
+        - >-
+          d="${XDG_DATA_HOME:-$HOME/.local/share}";
+          rm -f "$d/applications/postman.desktop" "$d/icons/postman.png"
+      description: Take the app out of the applications menu
+      os: linux
+recommended: 11.119.3
+versions:
+  11.119.3:
+    source: url
+    artifacts:
+      linux/amd64:
+        url: https://dl.pstmn.io/download/version/11.119.3/linux_64
+        sha256: 288abecb23e8d4027f8c63b9bf3a5f0c10d5507f6afbdfdf9677cc86d18f1346
+        format: tar.gz
+        bin: [Postman/app/Postman]
+      linux/arm64:
+        url: https://dl.pstmn.io/download/version/11.119.3/linux_arm64
+        sha256: b6c82f46d0ea266448b90010dd1ba47899539274d56741d28f5ecb7d35c76742
+        format: tar.gz
+        bin: [Postman/app/Postman]
+      darwin/amd64:
+        url: https://dl.pstmn.io/download/version/11.119.3/osx_64
+        sha256: 38996afe8fc0077a9c67c7fc792ce20656c35c1be1355c6aa5bb99afa7aec5aa
+        format: zip
+        app: Postman
+        verify:
+          type: plist
+      darwin/arm64:
+        url: https://dl.pstmn.io/download/version/11.119.3/osx_arm64
+        sha256: 4eec94a42993367c1dd2a0f3ace8fa43180021d7fbc185efe077a16028ae72a9
+        format: zip
+        app: Postman
+        verify:
+          type: plist

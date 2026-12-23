@@ -1,0 +1,32 @@
+name: goenv
+description: Go version manager
+homepage: https://github.com/go-nv/goenv
+kind: cli
+recommended: 3.2.3
+versions:
+  3.2.3:
+    source: github
+    verify:
+      type: command
+      bin: goenv
+    artifacts:
+      linux/amd64:
+        url: https://github.com/go-nv/goenv/releases/download/3.2.3/goenv_3.2.3_linux_amd64.tar.gz
+        sha256: 7a356df52b4bbd38ee94a6dad133fbd1252b49db91ad147af73f20e879735a60
+        format: tar.gz
+        bin: [goenv]
+      linux/arm64:
+        url: https://github.com/go-nv/goenv/releases/download/3.2.3/goenv_3.2.3_linux_arm64.tar.gz
+        sha256: f323d6bdaf20437d1c5a13d0f046e83b70a6d3092df1c3379d04de3dd9a293a9
+        format: tar.gz
+        bin: [goenv]
+      darwin/amd64:
+        url: https://github.com/go-nv/goenv/releases/download/3.2.3/goenv_3.2.3_darwin_amd64.tar.gz
+        sha256: b7d386f57ac939dc19f4f9bc5d7f478eb5c3d360ca3dedcdfe7ff82a516168ca
+        format: tar.gz
+        bin: [goenv]
+      darwin/arm64:
+        url: https://github.com/go-nv/goenv/releases/download/3.2.3/goenv_3.2.3_darwin_arm64.tar.gz
+        sha256: 4b49202e81db82423196830b77db215655ef038184ca60a99f97067bdb07ec9a
+        format: tar.gz
+        bin: [goenv]

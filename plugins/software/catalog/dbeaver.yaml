@@ -1,0 +1,38 @@
+name: dbeaver
+description: Universal database client (DBeaver Community)
+homepage: https://dbeaver.io
+flatpak: io.dbeaver.DBeaverCommunity
+kind: app
+recommended: 26.3.1
+versions:
+  26.3.1:
+    source: github
+    artifacts:
+      linux/amd64:
+        url: https://github.com/dbeaver/dbeaver/releases/download/26.3.1/dbeaver-ce-26.3.1-linux-x86_64.deb
+        sha256: 42f27e20e6adcb8652e5177a46a2cee10e7693e7d74894b5b6043da07ffb2a88
+        format: deb
+        bin: [usr/share/dbeaver-ce/dbeaver]
+        verify:
+          type: dpkg
+      linux/arm64:
+        url: https://github.com/dbeaver/dbeaver/releases/download/26.3.1/dbeaver-ce-26.3.1-linux-aarch64.deb
+        sha256: 4366439037b2fe1f98db4f8f61ba92ca29cb421fa8bfb06038c1d3a515129ae8
+        format: deb
+        bin: [usr/share/dbeaver-ce/dbeaver]
+        verify:
+          type: dpkg
+      darwin/amd64:
+        url: https://github.com/dbeaver/dbeaver/releases/download/26.3.1/dbeaver-ce-26.3.1-macos-x86_64.dmg
+        sha256: 8f0b31d62b63ab481957ee129463b922e45e817effad256722a4a26aec0c24eb
+        format: dmg
+        app: DBeaver
+        verify:
+          type: plist
+      darwin/arm64:
+        url: https://github.com/dbeaver/dbeaver/releases/download/26.3.1/dbeaver-ce-26.3.1-macos-aarch64.dmg
+        sha256: e05a8c547893919976edf3b0db167d7d977befbf9af9a352cdb24ba4721e5552
+        format: dmg
+        app: DBeaver
+        verify:
+          type: plist
