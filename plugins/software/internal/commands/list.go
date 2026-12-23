@@ -139,7 +139,10 @@ func listText(shown []catalog.Software, states []state) (string, []listRow, erro
 	for i, sw := range shown {
 		s := states[i]
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", sw.Name, sw.Kind, orDash(s.target), orDash(s.version), s.label(sw))
-		rows[i] = listRow{sw.Name, sw.Homepage, s.label(sw), s.color()}
+		rows[i] = listRow{name: sw.Name, homepage: sw.Homepage, status: s.label(sw), color: s.color()}
+		if s.outside != "" {
+			rows[i].outside = orDash(s.version)
+		}
 	}
 	if err := tw.Flush(); err != nil {
 		return "", nil, err

@@ -100,3 +100,20 @@ func TestHomepage_LinkInListAndLineInInfo(t *testing.T) {
 		t.Errorf("info without the homepage:\n%s", got)
 	}
 }
+
+func TestPaintList_DimsTheVersionFromOutside(t *testing.T) {
+	t.Parallel()
+	text := "NAME  RECOMMENDED  INSTALLED  STATUS\n" +
+		"tool  1.0          1.0        " + statusOutside + "\n" +
+		"own   1.0          1.0        ok\n"
+	got := paintList(text, []listRow{
+		{name: "tool", homepage: "https://example.com", outside: "1.0", status: statusOutside},
+		{name: "own", status: "ok", color: ansiGreen},
+	}, true, true)
+	want := ansiBold + "NAME  RECOMMENDED  INSTALLED  STATUS" + ansiReset + "\n" +
+		link("tool", "https://example.com") + "  1.0          " + ansiDim + "1.0" + ansiReset + "        " + statusOutside + "\n" +
+		"own   1.0          1.0        " + ansiGreen + "ok" + ansiReset + "\n"
+	if got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

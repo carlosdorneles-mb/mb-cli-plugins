@@ -80,13 +80,15 @@ func paint(on bool, style, text string) string {
 }
 
 // listRow is what paintList needs to find and style in one line of the list.
-type listRow struct{ name, homepage, status, color string }
+// outside is the version of a copy that this plugin did not install.
+type listRow struct{ name, homepage, outside, status, color string }
 
 // paintList styles an already aligned list, header first: escapes inside the
-// cells would count as width and break the columns. The name opens each line
-// and the status closes it.
+// cells would count as width and break the columns. The name opens each line,
+// the status closes it and the header tells where the version starts.
 func paintList(text string, rows []listRow, color, links bool) string {
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	installed := strings.Index(lines[0], "INSTALLED")
 	if color {
 		lines[0] = ansiBold + lines[0] + ansiReset
 	}
@@ -94,6 +96,9 @@ func paintList(text string, rows []listRow, color, links bool) string {
 		line := lines[i+1]
 		if color && r.color != "" {
 			line = strings.TrimSuffix(line, r.status) + r.color + r.status + ansiReset
+		}
+		if color && r.outside != "" {
+			line = line[:installed] + ansiDim + r.outside + ansiReset + line[installed+len(r.outside):]
 		}
 		if links && r.homepage != "" {
 			line = link(r.name, r.homepage) + strings.TrimPrefix(line, r.name)
