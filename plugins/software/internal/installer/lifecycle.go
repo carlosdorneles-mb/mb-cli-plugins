@@ -68,6 +68,39 @@ type UpdateHooks struct {
 // SystemPackage is an installed Debian package.
 type SystemPackage struct{ Name, Version string }
 
+// Adopt records pkg, installed outside this plugin and not behind the catalog,
+// as name. It touches only the state file, so it needs no sudo, and a remove
+// leaves the package in place. The record takes the catalog version, as when
+// apt moves a package past it.
+func (s *Service) Adopt(name string, pkg SystemPackage) (Result, error) {
+	res := Result{Name: name, Version: pkg.Version}
+	version, ok := s.Catalog[name].RecommendedFor(s.CurrentHost())
+	if !ok || !aptPackageRe.MatchString(pkg.Name) {
+		return res, fmt.Errorf("%s: cannot manage the package %s", name, oneLine(pkg.Name))
+	}
+	unlock, err := s.Layout.Lock()
+	if err != nil {
+		return res, err
+	}
+	defer unlock()
+	st, err := s.Layout.LoadState()
+	if err != nil {
+		return res, err
+	}
+	if _, recorded := st.Records[name]; recorded {
+		return res, nil
+	}
+	st.Records[name] = store.Record{
+		Name: name, Version: version, Scope: "system", Source: s.Catalog[name].Versions[version].Source,
+		Package: pkg.Name, Format: "deb", Preexisting: true,
+	}
+	if err := s.Layout.SaveState(st); err != nil {
+		return res, fmt.Errorf("save state: %w", err)
+	}
+	res.Adopted, res.Reason = true, "now managed by mb"
+	return res, nil
+}
+
 // Update moves installed software to the version recommended for this machine; name "" means
 // every installed one. The companions of name that this plugin installed go
 // along, before it, but force is only for name: a pinned companion stays

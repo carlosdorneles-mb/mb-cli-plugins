@@ -192,6 +192,11 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 		}
 		preexisting = preexisting || !had && s.installedPackage(ctx, pkg) != ""
 		args := []string{"apt-get", "install", "-y"}
+		if preexisting {
+			// The person's own packages may count on the version that is
+			// there, and -y alone would let apt remove them.
+			args = append(args, "--no-remove")
+		}
 		if have := s.newerInstalled(ctx, pkg, p.version); have != "" {
 			// apt moved the package past the catalog, through a repository of
 			// its own: an update has nothing to do. The record takes the

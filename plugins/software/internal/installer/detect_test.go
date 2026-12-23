@@ -18,6 +18,8 @@ func (r detectRunner) Run(_ context.Context, c verify.Cmd) (string, error) {
 	switch {
 	case c.Name == "dpkg-query" && c.Args[len(c.Args)-1] == r.installed:
 		return "installed 4.98.0-1", nil
+	case c.Name == "dpkg" && filepath.Base(c.Args[1]) == "packed":
+		return "desk:amd64: " + c.Args[1] + "\n", nil
 	case c.Name == "flatpak":
 		return "com.other.App\t1.0\ncom.getpostman.Postman\t12.40.4\n", nil
 	case c.Name == "snap":
@@ -48,6 +50,9 @@ func TestFoundOutside(t *testing.T) {
 	}
 	jq, postman := touch("sys/jq"), touch("sys/postman")
 	touch("Applications/Tool.app/x")
+	if err := os.Symlink(touch("usr/packed"), filepath.Join(home, "sys/tool")); err != nil {
+		t.Fatal(err)
+	}
 	nvm := touch(".nvm/nvm.sh")
 	script := "echo noise\n[ \"$1\" = --no-use ] && nvm() { [ \"$NVM_DIR/nvm.sh\" = '" + nvm + "' ] && [ \"$1\" = --version ] && echo 0.41.0; }\n"
 	if err := os.WriteFile(nvm, []byte(script), 0o644); err != nil {
@@ -87,6 +92,7 @@ func TestFoundOutside(t *testing.T) {
 	}{
 		{"command", linux, verified(entry("jq", "cli", linux, catalog.Artifact{Bin: []string{"x/jq"}}), "jq"), Outside{jq, "1.7"}},
 		{"version command", linux, editor, Outside{jq, "1.7"}},
+		{"package behind a command", linux, entry("tool", "app", linux, catalog.Artifact{Format: "deb", Bin: []string{"opt/tool"}}), Outside{"package desk", "4.98.0-1"}},
 		{"another product in lowercase", linux, entry("postman", "app", linux, catalog.Artifact{Bin: []string{"app/Postman"}}), Outside{}},
 		{"no command declared", linux, entry("postman", "app", linux, catalog.Artifact{}), Outside{Where: postman}},
 		{"absent", linux, entry("uv", "cli", linux, catalog.Artifact{Bin: []string{"uv"}}), Outside{}},

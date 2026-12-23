@@ -49,6 +49,38 @@ func TestUpdate_TakesOverASystemPackage(t *testing.T) {
 	}
 }
 
+// The catalog may install the same .deb under the home, but a package that is
+// on the system is updated there, now and later.
+func TestUpdate_TakesOverAPackageOfScopeUser(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.addSystem("deb", "1.0.0", false)
+	f.addSystem("deb", "1.1.0", false)
+	f.sw.Scope, f.sw.Recommended = "user", "1.0.0"
+	f.svc.Catalog["tool"] = f.sw
+	f.withPackage(sysPkgName, "0.9.0")
+
+	if _, err := f.svc.Update(context.Background(), "tool", false, UpdateHooks{TakeOver: SystemPackage{sysPkgName, "0.9.0"}}); err != nil {
+		t.Fatal(err)
+	}
+	f.sw.Recommended = "1.1.0"
+	f.svc.Catalog["tool"] = f.sw
+	if _, err := f.update("tool", false); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := f.record(); rec.Version != "1.1.0" || rec.Scope != "system" || !rec.Preexisting {
+		t.Errorf("record = %+v", rec)
+	}
+	for _, c := range f.sudoCalls() {
+		if !strings.Contains(strings.Join(c.Args, " "), "apt-get install -y --no-remove /") {
+			t.Errorf("args = %v", c.Args)
+		}
+	}
+	if n := len(f.sudoCalls()); n != 2 {
+		t.Errorf("sudo calls = %d, want 2", n)
+	}
+}
+
 func TestUpdate_TakeOverRefusesAnotherPackage(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

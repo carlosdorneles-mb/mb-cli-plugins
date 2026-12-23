@@ -203,7 +203,7 @@ func listStatus(sw catalog.Software, target string, plat catalog.Platform, rec s
 	// A pinned record stays where it is on purpose, so it is not outdated,
 	// unless its version was revoked: update replaces that one despite the pin.
 	needsChange := !installed || (rec.Version != target && (!rec.Pinned || current.Revoked))
-	system := sw.ScopeFor(target, plat) == "system"
+	system := sw.ScopeFor(target, plat) == "system" || rec.Scope == "system"
 	if installed && needsChange {
 		status := "update available"
 		// The catalog went back to an older version, and update follows it.

@@ -59,12 +59,14 @@ type Request struct {
 // Result says which version Install settled on and whether it changed disk.
 // From is the version Update started from; Skipped marks a software Update
 // left alone, and Reason is a short note for the person (why it was skipped,
-// or a pin that changed).
+// or a pin that changed). Adopted means nothing was installed, but the package
+// that was already there is now recorded.
 type Result struct {
 	Name, Version string
 	Changed       bool
 	From          string
 	Skipped       bool
+	Adopted       bool
 	Reason        string
 }
 
@@ -296,7 +298,7 @@ func (s *Service) plan(req Request) (plan, error) {
 	if why := ver.Unsupported(host); why != "" {
 		return plan{}, fmt.Errorf("%s %s %s", req.Name, version, why)
 	}
-	if sw.ScopeFor(version, host.Platform) == "system" {
+	if sw.ScopeFor(version, host.Platform) == "system" || s.isSystemPackage(req, ver) {
 		return s.planSystem(req.Name, version, ver)
 	}
 	switch ver.Source {
@@ -332,6 +334,24 @@ func (s *Service) plan(req Request) (plan, error) {
 	}
 	pl.init = art.Init
 	return pl, nil
+}
+
+// isSystemPackage reports whether req is about a package that is already on
+// the system, which stays there even when the catalog installs the same .deb
+// under the home.
+func (s *Service) isSystemPackage(req Request, ver catalog.Version) bool {
+	if art, _ := ver.ArtifactFor(s.CurrentPlatform()); art.Format != "deb" {
+		return false
+	}
+	if req.TakeOver != "" {
+		return true
+	}
+	st, err := s.Layout.LoadState()
+	if err != nil {
+		return false // the install reads it again and reports the error
+	}
+	rec := st.Records[req.Name]
+	return rec.Scope == "system" && rec.Format == "deb"
 }
 
 // finishPlan checks the hash and verify rules and derives the links from art.

@@ -141,7 +141,7 @@ mb software list --outdated --json | mbkit json query -r '.[].name'
 
 ## Cópia instalada por fora
 
-O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote `.deb` do sistema quando você pede ou confirma. Ao rodar `mb software install` num software que já está na máquina por fora:
+O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote `.deb` do sistema quando você pede ou confirma, ou depois que o `update` o [registrou](#atualizar-uma-cópia-de-fora). Ao rodar `mb software install` num software que já está na máquina por fora:
 
 | Onde está a cópia | O que acontece |
 |---|---|
@@ -155,18 +155,21 @@ O plugin nunca remove o que foi instalado de outro jeito, e só altera um pacote
 
 ### Atualizar uma cópia de fora
 
-`mb software update <software>` também serve para um software que o plugin não instalou, se ele for um pacote `.deb` de escopo `system` (`docker-desktop`, `psql`):
+`mb software update <software>` também serve para um software que o plugin não instalou, se a cópia for um pacote `.deb` do sistema e o catálogo também o instalar por `.deb`. Vale para qualquer escopo no catálogo: `docker-desktop` e `psql` (`system`), `vscode`, `dbeaver`, `bruno`, `mockoon` e `redis-cli` (`user`):
 
 | A cópia de fora | O que o `update <software>` faz |
 |---|---|
 | Pacote `.deb` do sistema, mais antigo que a recomendada | Atualiza com `sudo` e passa a registrar o software como do plugin. |
-| Pacote `.deb` do sistema, na mesma versão | Nada. `--force` reinstala e registra. |
-| Pacote `.deb` do sistema, mais novo | Nada, mesmo com `--force`. |
+| Pacote `.deb` do sistema, na mesma versão | Só registra o software como do plugin, sem baixar nada nem pedir `sudo`. `--force` também reinstala. |
+| Pacote `.deb` do sistema, mais novo | Só registra, mesmo com `--force`. O `list` passa a mostrar a versão do catálogo. |
 | Qualquer outra (Flatpak, snap, `brew`, `.app`, à mão) | Recusa com `1`: seria uma segunda cópia. Atualize pela ferramenta que a instalou. |
 
+- O pacote continua sendo do sistema, e cada atualização dele pede `sudo`, mesmo que o catálogo instale o software em espaço de usuário para quem não o tem.
+- Se a versão nova obrigasse o `apt-get` a remover outro pacote da máquina, a atualização falha e nada muda (`--no-remove`). Pode acontecer com o `redis-cli` em quem tem o `redis-server` do Ubuntu.
 - Depois de assumido, o software aparece no `list` como instalado pelo plugin e entra no `update` sem nome.
 - O `remove` de um pacote que já estava na máquina só esquece o registro (`psql is no longer managed by mb, package postgresql-client-16 left in place`). O pacote continua instalado. Isso vale também para quem usou o `install`.
-- O `update` sem nome procura pacotes `.deb` de fora desatualizados. Se houver, mostra quais são e pergunta uma vez, antes de atualizar qualquer software:
+- O `update` sem nome também registra, sem perguntar, os pacotes `.deb` de fora que já estão em dia (`vscode  1.151.1-1797643246, now managed by mb`). Daí em diante, eles são atualizados sem a pergunta abaixo. O `remove` desfaz o registro, mas o próximo `update` sem nome o refaz.
+- O `update` sem nome procura ainda os desatualizados. Se houver, mostra quais são e pergunta uma vez, antes de atualizar qualquer software:
 
   ```console
   $ mb software update

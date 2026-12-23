@@ -34,9 +34,9 @@ func TestTakeOver_OnlyAnOlderSystemPackage(t *testing.T) {
 		user                             bool
 	}{
 		{name: "older", have: "1-1", pkg: "tool"},
-		{name: "same", have: "2-1", out: "tool is already at 2-1 (installed outside mb)\n"},
+		{name: "same", have: "2-1", out: "tool is already at 2-1 (now managed by mb)\n"},
 		{name: "same, forced", have: "2-1", force: "1", pkg: "tool"},
-		{name: "newer, forced", have: "3", force: "1", out: "tool is already at 3 (newer, installed outside mb)\n"},
+		{name: "newer, forced", have: "3", force: "1", out: "tool is already at 3 (now managed by mb)\n"},
 		{name: "absent"},
 		{name: "not a package", user: true, err: "tool was installed outside mb (/bin/sh); update it with the tool that installed it"},
 	} {
@@ -53,6 +53,10 @@ func TestTakeOver_OnlyAnOlderSystemPackage(t *testing.T) {
 		}
 		if from.Name != c.pkg || done != (c.out != "") || f.out.String() != c.out || got != c.err {
 			t.Errorf("%s: from = %+v, done = %v, out = %q, err = %q", c.name, from, done, f.out.String(), got)
+		}
+		// One that needs no update is recorded, as a package that was there.
+		if rec, ok := f.records(t)["tool"]; ok != done || done && (rec.Version != "2" || rec.Package != "tool" || rec.Scope != "system" || !rec.Preexisting) {
+			t.Errorf("%s: record = %+v", c.name, rec)
 		}
 	}
 }
@@ -112,7 +116,7 @@ func TestUpdateAll_AsksAboutOutdatedPackagesFromOutside(t *testing.T) {
 		{name: "no", have: "1", answer: mbkit.ErrDeclined, asked: true},
 		{name: "escape", have: "1", answer: mbkit.ErrCanceled, asked: true, canceled: true},
 		{name: "no terminal", have: "1", answer: mbkit.ErrNoTerminal, asked: true, warned: true},
-		{name: "up to date", have: "2", out: "No software installed.\n"},
+		{name: "up to date", have: "2", out: "tool is already at 2 (now managed by mb)\n\n1 now managed by mb\n"},
 		{name: "absent", out: "No software installed.\n"},
 	} {
 		f := withSystem(t, c.have)

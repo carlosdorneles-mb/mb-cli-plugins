@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"software/internal/installer"
@@ -21,7 +22,8 @@ func (r Reported) Unwrap() error { return r.Err }
 // Update moves one software, or every installed one, to the recommended
 // version. --force (MB_FLAG_FORCE) reinstalls, pinned ones included. One that is
 // named and came from outside as a system package is taken over; without a
-// name, the person is asked about the outdated ones, before anything changes.
+// name, the person is asked about the outdated ones, before anything changes,
+// and those that need no update are only recorded.
 func Update(ctx context.Context, e Env, args []string) error {
 	if len(args) > 1 {
 		return errors.New("usage: update [<software>] [--force]")
@@ -41,21 +43,21 @@ func updateAll(ctx context.Context, e Env) error {
 	if err != nil {
 		return err
 	}
-	outside := outdatedPackages(ctx, e, st)
-	if len(st.Records)+len(outside) == 0 {
+	outside, fresh := outsidePackages(ctx, e, st)
+	if len(st.Records)+len(outside)+len(fresh) == 0 {
 		fmt.Fprintln(e.Out, "No software installed.")
 		return nil
 	}
 	if outside, err = agreeOutside(ctx, e, outside); err != nil {
 		return err
 	}
-	if len(st.Records)+len(outside) == 0 {
+	if len(st.Records)+len(outside)+len(fresh) == 0 {
 		return nil
 	}
 
 	t := newTally(e)
 	names := append([]string{""}, outside...)
-	for _, name := range append(sortedNames(st.Records), outside...) {
+	for _, name := range slices.Concat(sortedNames(st.Records), outside, sortedNames(fresh)) {
 		t.width = max(t.width, len(name))
 	}
 	e.Live.Expect(toMove(e, st) + len(outside))
@@ -72,6 +74,11 @@ func updateAll(ctx context.Context, e Env) error {
 		if err != nil && t.failed == failed {
 			t.fail(err) // before it got to any software
 		}
+		errs = append(errs, err)
+	}
+	for _, name := range sortedNames(fresh) {
+		res, err := e.Svc.Adopt(name, fresh[name])
+		t.add(name, res, err)
 		errs = append(errs, err)
 	}
 	return t.finish(errs)
@@ -91,21 +98,27 @@ func toMove(e Env, st store.State) int {
 	return n
 }
 
-// outdatedPackages names the system packages from outside that are behind the
-// catalog.
-func outdatedPackages(ctx context.Context, e Env, st store.State) []string {
-	var found []string
+// outsidePackages finds the system packages from outside: the names of those
+// behind the catalog, and the ones that need no update.
+func outsidePackages(ctx context.Context, e Env, st store.State) (outdated []string, fresh map[string]installer.SystemPackage) {
+	fresh = map[string]installer.SystemPackage{}
 	for _, name := range sortedNames(e.Svc.Catalog) {
 		sw := e.Svc.Catalog[name]
 		target, runs := sw.RecommendedFor(e.Svc.CurrentHost())
-		if _, installed := st.Records[name]; installed || !runs || sw.ScopeFor(target, e.Svc.CurrentPlatform()) != "system" {
+		art, _ := sw.Versions[target].ArtifactFor(e.Svc.CurrentPlatform())
+		if _, installed := st.Records[name]; installed || !runs || art.Format != "deb" {
 			continue
 		}
-		if s := ownState(ctx, e, st, sw); s.status == statusOutsideOld && s.systemPackage() != "" {
-			found = append(found, name)
+		s := ownState(ctx, e, st, sw)
+		switch pkg := s.systemPackage(); {
+		case pkg == "" || s.version == "":
+		case s.status == statusOutsideOld:
+			outdated = append(outdated, name)
+		default:
+			fresh[name] = installer.SystemPackage{Name: pkg, Version: s.version}
 		}
 	}
-	return found
+	return outdated, fresh
 }
 
 // agreeOutside asks once for all of them, since each needs sudo and becomes
@@ -180,7 +193,8 @@ func update(ctx context.Context, e Env, name string, done func(string, installer
 }
 
 // takeOver finds the system package an update of name starts from, when this
-// plugin did not install it. done says there is nothing to update. What it
+// plugin did not install it. done says there is nothing to update, and then the
+// package is only recorded. What it
 // cannot tell, such as an unknown name, is left for the update to report.
 func takeOver(ctx context.Context, e Env, name string, report func(installer.Result)) (from installer.SystemPackage, done bool, err error) {
 	st, err := e.Svc.Layout.LoadState()
@@ -201,8 +215,11 @@ func takeOver(ctx context.Context, e Env, name string, report func(installer.Res
 	case s.version == "":
 		return from, false, fmt.Errorf("%s: cannot read the version of the %s", name, s.outside)
 	case s.status == statusOutsideNew, s.status == statusOutside && e.Getenv("MB_FLAG_FORCE") != "1":
-		report(installer.Result{Name: name, Version: s.version, Reason: s.status})
-		return from, true, nil
+		res, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version})
+		if err == nil {
+			report(res)
+		}
+		return from, true, err
 	}
 	return installer.SystemPackage{Name: pkg, Version: s.version}, false, nil
 }
@@ -217,6 +234,7 @@ const (
 	installed
 	removed
 	forgotten
+	adopted
 )
 
 // tally reports work on several software: a line for what changed or needs
@@ -265,6 +283,8 @@ func (t *tally) result(r installer.Result) {
 	switch {
 	case r.Skipped:
 		got = skipped
+	case r.Adopted:
+		got = adopted
 	case r.Changed && r.From == "":
 		got = installed
 	case r.Changed && r.From == r.Version:
@@ -288,6 +308,8 @@ func (t *tally) result(r installer.Result) {
 		printResult(t.e, r)
 	case got == skipped:
 		fmt.Fprintf(t.e.Out, "%s %s  %s, %s\n", paint(true, ansiYellow, "-"), name, paint(true, ansiYellow, "skipped"), r.Reason)
+	case got == adopted:
+		fmt.Fprintf(t.e.Out, "%s%s  %s, %s\n", doneMark, paint(true, ansiBold, name), paint(true, ansiGreen, r.Version), r.Reason)
 	case got == installed:
 		fmt.Fprintf(t.e.Out, "%s%s  installed %s%s\n", doneMark, paint(true, ansiBold, name), paint(true, ansiGreen, r.Version), note(r.Reason))
 	case got == reinstalled:
@@ -333,6 +355,7 @@ func (t *tally) summary() string {
 		{count[removed], "removed", ansiGreen},
 		{count[updated], "updated", ansiGreen},
 		{count[reinstalled], "reinstalled", ansiGreen},
+		{count[adopted], "now managed by mb", ansiGreen},
 		{t.failed, "failed", ansiRed},
 		{count[skipped], "skipped", ansiYellow},
 		{count[forgotten], "no longer managed by mb", ansiYellow},

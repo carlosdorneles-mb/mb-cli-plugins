@@ -61,6 +61,11 @@ func (s *Service) foundNative(ctx context.Context, sw catalog.Software, version 
 	if name, ok := strings.CutPrefix(where, "/snap/bin/"); ok {
 		return Outside{where, s.snapVersion(ctx, name)}
 	}
+	if art.Format == "deb" {
+		if found := s.foundPackage(ctx, s.packageOf(ctx, where)); found.Where != "" {
+			return found
+		}
+	}
 	command := sw.VersionCommand
 	if v := ver.VerifyFor(art); len(command) == 0 && v != nil && v.Type == "command" {
 		command = append([]string{path.Base(v.Bin)}, v.Args...)
@@ -179,6 +184,29 @@ func debPackage(url string) string {
 		return parts[0]
 	}
 	return ""
+}
+
+// packageOf names the Debian package that owns the command at where, or "".
+func (s *Service) packageOf(ctx context.Context, where string) string {
+	if where == "" || !s.onLinux() {
+		return ""
+	}
+	// The command is often a link made by the package's scripts, which dpkg
+	// does not know; the file it leads to is in the package.
+	file, err := filepath.EvalSymlinks(where)
+	if err != nil {
+		return ""
+	}
+	out, err := s.Runner.Run(ctx, verify.Cmd{Name: "dpkg", Args: []string{"-S", file}})
+	if err != nil {
+		return ""
+	}
+	owner, _, _ := strings.Cut(out, ": ")
+	name, _, _ := strings.Cut(owner, ":") // the architecture: "tool:amd64"
+	if !aptPackageRe.MatchString(name) {
+		return ""
+	}
+	return name
 }
 
 func (s *Service) foundPackage(ctx context.Context, name string) Outside {
