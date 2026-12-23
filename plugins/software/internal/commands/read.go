@@ -195,11 +195,11 @@ func ownState(ctx context.Context, e Env, st store.State, sw catalog.Software) s
 		}
 	}
 	// apt may have moved the package on since the record was made.
-	if rec.Scope == "system" && rec.Format == "deb" && !rec.Pinned {
+	if live := e.Svc.Live(ctx, rec); live.Version != rec.Version {
+		rec, s.version = live, live.Version
+	} else if rec.Scope == "system" && rec.Format == "deb" && !rec.Pinned {
 		have := e.Svc.PackageVersion(ctx, rec.Package)
-		if v := e.Svc.RevokedVersion(sw.Name, have); v != "" {
-			rec.Version, s.version = v, v
-		} else if c := compareOutside(have, target); have != "" && c >= 0 && compareOutside(have, rec.Version) > 0 {
+		if c := compareOutside(have, target); have != "" && c >= 0 && compareOutside(have, rec.Version) > 0 {
 			rec.Version, s.version = target, target
 			if c > 0 {
 				s.version = have

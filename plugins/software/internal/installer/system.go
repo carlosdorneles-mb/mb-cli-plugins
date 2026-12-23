@@ -117,6 +117,7 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 		return res, err
 	}
 	rec, recorded := seen.Records[name]
+	rec = s.Live(ctx, rec)
 	noop := recorded && rec.Scope == "system" && rec.Version == p.version && !req.Force
 	have := ""
 	if recorded && !noop {
@@ -144,6 +145,7 @@ func (s *Service) installSystem(ctx context.Context, req Request, p plan) (Resul
 	if had && prev.Scope != "system" {
 		return res, fmt.Errorf("%s is installed for this user; remove it first (mb software remove %s)", name, name)
 	}
+	prev = s.Live(ctx, prev)
 	// There is no folder or link to inspect, so the record is all there is;
 	// --force reinstalls.
 	if had && prev.Version == p.version && !req.Force {
@@ -274,6 +276,19 @@ func (s *Service) RevokedVersion(name, have string) string {
 		}
 	}
 	return ""
+}
+
+// Live is rec with the revoked version its package is at, when apt moved it
+// there after the record was made. The record alone would pass for up to date,
+// and a revoked version must not go unnoticed, pinned or not.
+func (s *Service) Live(ctx context.Context, rec store.Record) store.Record {
+	if rec.Scope != "system" || rec.Format != "deb" || s.Runner == nil {
+		return rec
+	}
+	if v := s.RevokedVersion(rec.Name, s.PackageVersion(ctx, rec.Package)); v != "" {
+		rec.Version = v
+	}
+	return rec
 }
 
 // alreadyThere returns the installed version of the package of rec when apt

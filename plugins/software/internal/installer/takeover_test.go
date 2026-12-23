@@ -130,3 +130,38 @@ func TestUpdate_PackageAlreadyMovedByApt(t *testing.T) {
 		t.Errorf("record = %+v, downloads = %d, sudo calls = %v", rec, f.hits.Load()-hits, f.sudoCalls())
 	}
 }
+
+// The record is at the recommended version, but apt went past it to a version
+// that was revoked afterwards.
+func TestUpdate_LeavesARevokedVersionThatAptInstalled(t *testing.T) {
+	t.Parallel()
+	for _, pinned := range []bool{false, true} {
+		f := newFixture(t)
+		f.addSystem("deb", "1.0.0", false)
+		f.addSystem("deb", "1.1.0", false)
+		f.sw.Recommended = "1.0.0"
+		f.svc.Catalog["tool"] = f.sw
+		f.mustInstall(Request{Name: "tool", Pin: pinned})
+		f.withPackage(sysPkgName, "1:1.1.0-1")
+		older := f.runner.hook
+		f.runner.hook = func(c verify.Cmd) (string, bool, error) {
+			if c.Name == "dpkg" && c.Args[0] == "--compare-versions" {
+				return "", true, nil // newer
+			}
+			return older(c)
+		}
+		bad := f.sw.Versions["1.1.0"]
+		bad.Revoked = true
+		f.sw.Versions["1.1.0"] = bad
+		calls := len(f.sudoCalls())
+
+		res, err := f.update("tool", false)
+		if err != nil || len(res) != 1 || !res[0].Changed || res[0].From != "1.1.0" || !strings.Contains(res[0].Reason, "1.1.0 was revoked") {
+			t.Fatalf("pinned = %v: update = %+v, %v", pinned, res, err)
+		}
+		sudo := f.sudoCalls()[calls:]
+		if len(sudo) != 1 || !strings.Contains(strings.Join(sudo[0].Args, " "), "--allow-downgrades") {
+			t.Errorf("pinned = %v: sudo calls = %v", pinned, sudo)
+		}
+	}
+}

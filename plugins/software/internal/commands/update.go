@@ -60,7 +60,7 @@ func updateAll(ctx context.Context, e Env) error {
 	for _, name := range slices.Concat(sortedNames(st.Records), outside, sortedNames(fresh)) {
 		t.width = max(t.width, len(name))
 	}
-	e.Live.Expect(toMove(e, st) + len(outside))
+	e.Live.Expect(toMove(ctx, e, st) + len(outside))
 	var errs []error
 	for i, name := range names {
 		if i == 0 && len(st.Records) == 0 {
@@ -85,12 +85,13 @@ func updateAll(ctx context.Context, e Env) error {
 }
 
 // toMove counts the installed software an update of everything changes.
-func toMove(e Env, st store.State) int {
+func toMove(ctx context.Context, e Env, st store.State) int {
 	force, n := e.Getenv("MB_FLAG_FORCE") == "1", 0
 	for name, rec := range st.Records {
 		if _, runs := e.Svc.Catalog[name].RecommendedFor(e.Svc.CurrentHost()); !runs {
 			continue
 		}
+		rec = e.Svc.Live(ctx, rec)
 		if force || e.Svc.UpdateTarget(name, rec, force) != rec.Version {
 			n++
 		}
