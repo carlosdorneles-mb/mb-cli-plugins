@@ -11,6 +11,15 @@ Este repositório não tem o código do `mb`. As regras do manifest, do contrato
 
 O README traz o passo a passo para pessoas. Este arquivo traz o que um agente precisa para não quebrar nada.
 
+## AGENTS.md do plugin
+
+Um plugin pode ter o próprio `plugins/<nome>/AGENTS.md`, com a arquitetura, os comandos e as regras só dele. **Antes de ler ou mudar qualquer arquivo de um plugin, confira se esse arquivo existe e leia-o inteiro**, mesmo que a ferramenta não o carregue sozinha. As regras daqui continuam valendo.
+
+Ao criar um:
+
+- Não repita as regras deste arquivo: escreva só o que é próprio do plugin.
+- Ponha ao lado um `CLAUDE.md` com a linha `@AGENTS.md`, para o Claude Code carregá-lo ao abrir a pasta.
+
 ## Comandos
 
 Todos chamam o `mb` do `PATH`; `MB=<caminho>` aponta outro binário (`make dev MB=~/Projects/mb-cli/bin/mb`).

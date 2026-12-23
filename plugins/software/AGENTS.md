@@ -1,0 +1,75 @@
+# AGENTS.md
+
+Guia para agentes de IA que mexem no plugin `software`. As regras do repositório estão no [`AGENTS.md` da raiz](../../AGENTS.md) e valem aqui também. Este arquivo traz só o que é próprio do plugin.
+
+O comportamento para quem usa está no [`README.md`](README.md), e como mexer no catálogo, no [`catalog/README.md`](catalog/README.md). Na dúvida sobre uma regra, consulte essas páginas.
+
+## Visão geral
+
+Plugin em Go que instala, atualiza e remove softwares homologados. O `mb` roda `run/<comando>.sh`, que executa `bin/software-<os>-<arch>`. O binário lê `catalog/*.yaml` a cada execução: mudança em YAML não pede compilação, mudança em Go pede.
+
+```
+main.go              monta o Service e o Env, despacha o comando e decide o código de saída
+internal/commands/   um arquivo por comando: argumentos, flags, perguntas e texto da saída
+internal/installer/  instalar, atualizar, remover e reconhecer cópias de fora; não pergunta nem imprime
+internal/catalog/    formato dos YAMLs, validação, versão recomendada por máquina, companions e setup
+internal/store/      pastas, links, trava e state.json
+internal/fetch/      download por https com sha256
+internal/extract/    tar.gz, zip, .deb e .dmg; todo arquivo é tratado como hostil
+internal/verify/     confere a versão do que foi baixado e roda processos
+internal/mbkit/      perguntas e log pelo mbkit
+internal/live/       linha de progresso no terminal
+tools/cataloghash/   sha256 de um download, para o catálogo
+```
+
+## Comandos
+
+| Comando | Onde | O que faz |
+|---|---|---|
+| `gofmt -l . && go vet ./... && go test -race ./...` | plugin | Formato, análise e testes |
+| `make catalog-check` | plugin | Valida todos os YAMLs do catálogo |
+| `make catalog-hash URL=<url>` | plugin | Imprime o `sha256` de um download |
+| `make build` | raiz | Compila o binário desta máquina. Rode depois de mudar Go |
+| `make validate` | raiz | Confere o manifest e a versão do plugin |
+
+Antes de dar a tarefa como pronta, rode todos, menos o `catalog-hash`.
+
+## Testar sem mexer na máquina
+
+O plugin instala software de verdade e usa `sudo`. Nunca teste contra o `HOME` nem o estado da pessoa. Use pastas temporárias e um `sudo` falso no começo do `PATH`:
+
+```sh
+T="$(mktemp -d)"; mkdir "$T/fake"
+printf '#!/bin/sh\necho "$@" >> "%s/calls"\n' "$T" > "$T/fake/sudo"; chmod +x "$T/fake/sudo"
+HOME="$T" PATH="$T/fake:$PATH" MB_PLUGIN_DIR="$PWD" MB_PLUGIN_DATA="$T/data" \
+  MB_LOG_FILE="$T/mb.log" MB_NO_INTERACTIVE=1 MB_FLAG_YES=1 bin/software-linux-amd64 install jq
+```
+
+- As flags do `mb` chegam como `MB_FLAG_<NOME>`; o `--yes` do `remove` chega como `MB_YES`.
+- Perguntas e a linha de progresso só aparecem em terminal: para conferi-las, use um pseudoterminal.
+- Os testes usam servidor, executor de comandos e pastas falsos. Um teste novo não acessa a rede nem roda `apt-get`, `brew` ou `sudo`.
+- Diga no relatório o que não foi testado, como macOS ou `sudo` real.
+
+## Regras do código
+
+- **Perguntas antes da primeira mudança.** Cancelar uma delas não instala nem remove nada. No `update`, a pergunta de `setup` de cada software vem logo antes dele.
+- **Nada roda como root sem `sha256`.** Só o `apt-get`, o `dpkg` e o `installer` recebem `sudo`, com caminho absoluto do arquivo já conferido.
+- **O que é da pessoa fica.** O plugin não sobrescreve link, pasta, app ou atalho sem registro no estado. Pacote que já estava na máquina (`Preexisting`) é atualizado com `--no-remove`, e o `remove` só esquece o registro.
+- **Versão revogada nunca passa por em dia**, nem ao registrar uma cópia de fora.
+- **O estado é gravado por último e sob a trava** (`Layout.Lock`). Campo novo no `state.json` é opcional, para o arquivo antigo continuar lendo.
+- **Texto de fora** (saída de programa, nome de pacote) passa por `oneLine` antes de ir para mensagem.
+- **Códigos de saída:** `0`, `1` (falha ou resposta não) e `130` (pergunta cancelada ou <kbd>Ctrl</kbd>+<kbd>C</kbd>). Nunca `2`, `126` nem `127`.
+- **Resultado em stdout; log, progresso e perguntas em stderr.** O `list --json` é contrato: acrescente campos, nunca renomeie nem remova.
+- **Cor só acrescenta estilo:** o texto sem cor diz a mesma coisa.
+- **Sem terminal nunca espera resposta:** siga o padrão seguro ou falhe dizendo a flag que resolve.
+
+## Catálogo
+
+- Só downloads oficiais, por `https` e com a versão no endereço. Confira o `sha256` com o que o fabricante publica; o hash do seu próprio download não basta.
+- Os YAMLs passam por homologação. Não acrescente software nem troque versão sem pedido.
+- `setup` roda comandos na máquina das pessoas: o mínimo necessário, com `after_remove` para desfazer o que criou.
+- Campo novo no formato: struct e validação em `internal/catalog`, teste, e a tabela de [Formato do catálogo](README.md#formato-do-catálogo).
+
+## Documentação
+
+Mudou comando, flag, estado do `list`, campo do catálogo ou limite conhecido: atualize o `README.md` na mesma mudança. Ele é o que `mb plugins docs software` mostra.
