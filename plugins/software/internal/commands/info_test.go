@@ -1,0 +1,85 @@
+package commands
+
+import (
+	"context"
+	"regexp"
+	"strings"
+	"testing"
+
+	"software/internal/catalog"
+	"software/internal/store"
+)
+
+func infoOf(t *testing.T, f *fixture, color bool) string {
+	t.Helper()
+	f.out.Reset()
+	e := f.env()
+	e.Color = color
+	if err := Info(context.Background(), e, []string{"tool"}); err != nil {
+		t.Fatal(err)
+	}
+	return f.out.String()
+}
+
+func TestInfo_StatusInstalledAndNextStep(t *testing.T) {
+	t.Parallel()
+	both := map[string]catalog.Version{"1": ver(plat), "2": ver(plat)}
+	for _, c := range []struct {
+		name     string
+		versions map[string]catalog.Version
+		rec      *store.Record
+		want     []string
+		next     string
+	}{
+		{"not installed", both, nil, []string{"Status:       not installed\n", "Installed:    -\n"}, "Install:      mb software install tool\n"},
+		{"current", both, &store.Record{Name: "tool", Version: "2"}, []string{"Status:       ok\n", "Installed:    2\n", "recommended, installed\n"}, ""},
+		{"outdated", both, &store.Record{Name: "tool", Version: "1"}, []string{"Status:       update available\n"}, "Update:       mb software update tool\n"},
+		{"pinned", both, &store.Record{Name: "tool", Version: "1", Pinned: true}, []string{"Status:       ok\n", "Installed:    1 (pinned)\n"}, ""},
+		{"pinned and gone", both, &store.Record{Name: "tool", Version: "0", Pinned: true}, []string{"Status:       pinned, not in catalog\n"}, "Update:       mb software update --force tool\n"},
+		{"unavailable", map[string]catalog.Version{"2": ver("darwin/arm64")}, nil, []string{"Status:       unavailable\n"}, ""},
+	} {
+		var recs []store.Record
+		if c.rec != nil {
+			recs = append(recs, *c.rec)
+		}
+		f := newFixture(t, map[string]catalog.Software{"tool": sw("tool", "cli", "user", "2", c.versions)}, recs...)
+		got := infoOf(t, f, false)
+		for _, w := range append(c.want, "Name:         tool\n", c.next) {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: want %q in:\n%s", c.name, w, got)
+			}
+		}
+		if c.next == "" && strings.Contains(got, "mb software") {
+			t.Errorf("%s: unexpected next step in:\n%s", c.name, got)
+		}
+	}
+}
+
+func TestInfo_ColorOnlyStyles(t *testing.T) {
+	t.Parallel()
+	bad := ver(plat)
+	bad.Revoked = true
+	f := newFixture(t, map[string]catalog.Software{"tool": sw("tool", "cli", "user", "2",
+		map[string]catalog.Version{"1": bad, "2": ver(plat), "3": ver("darwin/arm64")})},
+		store.Record{Name: "tool", Version: "2"})
+	plain, colored := infoOf(t, f, false), infoOf(t, f, true)
+	if strings.Contains(plain, "\x1b") {
+		t.Errorf("escape without color: %q", plain)
+	}
+	for _, w := range []string{
+		ansiBold + "tool" + ansiReset + "  2\n",
+		ansiGreen + "ok" + ansiReset,
+		ansiGreen + "recommended" + ansiReset + ", " + ansiGreen + "installed" + ansiReset,
+		ansiRed + "revoked" + ansiReset,
+		ansiDim + "has no download for linux/amd64" + ansiReset,
+	} {
+		if !strings.Contains(colored, w) {
+			t.Errorf("want %q in:\n%q", w, colored)
+		}
+	}
+	// Only the heading differs; from Status on the text is the same.
+	from := func(s string) string { return s[strings.Index(s, "Status:"):] }
+	if got := regexp.MustCompile("\x1b\\[[0-9]*m").ReplaceAllString(colored, ""); from(got) != from(plain) {
+		t.Errorf("color changed the text:\n%s\nwant\n%s", got, plain)
+	}
+}

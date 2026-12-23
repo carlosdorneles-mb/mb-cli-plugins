@@ -233,10 +233,9 @@ func TestWriteCmds_WrongArgCount_IsUsageError(t *testing.T) {
 		run  func() error
 		want string
 	}{
-		{"install none", func() error { return Install(ctx, f.withEnv(nil), nil) }, "usage: install <software>"},
 		{"install two", func() error { return Install(ctx, f.withEnv(nil), []string{"a", "b"}) }, "usage: install <software>"},
 		{"update two", func() error { return Update(ctx, f.withEnv(nil), []string{"a", "b"}) }, "usage: update [<software>]"},
-		{"remove none", func() error { return Remove(ctx, f.withEnv(nil), nil) }, "usage: remove <software>"},
+		{"remove two", func() error { return Remove(ctx, f.withEnv(nil), []string{"a", "b"}) }, "usage: remove <software>"},
 	}
 	for _, tt := range tests {
 		if err := tt.run(); err == nil || !strings.HasPrefix(err.Error(), tt.want) {

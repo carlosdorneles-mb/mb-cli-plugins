@@ -17,7 +17,6 @@ commands:
     run: run/info.sh
     args:
       - name: software
-        required: true
         complete: true
   - name: installed
     short: List the software installed by this plugin
@@ -27,7 +26,6 @@ commands:
     run: run/install.sh
     args:
       - name: software
-        required: true
         complete: true
     flags:
       - name: version
@@ -49,7 +47,6 @@ commands:
     run: run/remove.sh
     args:
       - name: software
-        required: true
         complete: true
   # The wrappers above exec these binaries. Listing them under <os>/<arch>
   # keys tells mb they are built by the CI, so they stay out of the version

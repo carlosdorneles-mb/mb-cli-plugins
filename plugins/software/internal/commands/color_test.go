@@ -87,8 +87,8 @@ func TestHomepage_LinkInListAndLineInInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "NAME  KIND  RECOMMENDED  INSTALLED  STATUS\n" +
-		"bare  cli   1            -          ok\n" +
-		"\x1b]8;;https://example.com\x1b\\tool\x1b]8;;\x1b\\  cli   1            -          ok\n"
+		"bare  cli   1            -          not installed\n" +
+		"\x1b]8;;https://example.com\x1b\\tool\x1b]8;;\x1b\\  cli   1            -          not installed\n"
 	if got := f.out.String(); got != want {
 		t.Errorf("list = %q\nwant %q", got, want)
 	}

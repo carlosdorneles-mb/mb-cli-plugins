@@ -13,6 +13,7 @@ const (
 	ansiReset  = "\x1b[0m"
 	ansiBold   = "\x1b[1m"
 	ansiDim    = "\x1b[2m"
+	ansiRed    = "\x1b[31m"
 	ansiGreen  = "\x1b[32m"
 	ansiYellow = "\x1b[33m"
 )
@@ -30,18 +31,17 @@ func ColorEnabled(getenv func(string) string, w io.Writer) bool {
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
-// statusColor highlights what asks for attention. A software that is not
-// installed stays plain, so green only marks what is installed and current.
-func statusColor(status string, installed bool) string {
-	switch {
-	case status == "unavailable":
-		return ansiDim
-	case status != "ok":
-		return ansiYellow
-	case installed:
+// statusColor highlights what asks for attention.
+func statusColor(status string) string {
+	switch status {
+	case "ok":
 		return ansiGreen
+	case "not installed":
+		return ""
+	case "unavailable":
+		return ansiDim
 	}
-	return ""
+	return ansiYellow
 }
 
 // LinksEnabled reports whether w is a terminal known to understand OSC 8
@@ -70,6 +70,13 @@ func LinksEnabled(getenv func(string) string, w io.Writer) bool {
 
 func link(text, url string) string {
 	return "\x1b]8;;" + url + "\x1b\\" + text + "\x1b]8;;\x1b\\"
+}
+
+func paint(on bool, style, text string) string {
+	if !on || style == "" || text == "" {
+		return text
+	}
+	return style + text + ansiReset
 }
 
 // listRow is what paintList needs to find and style in one line of the list.

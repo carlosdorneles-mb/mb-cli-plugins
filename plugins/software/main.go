@@ -104,6 +104,7 @@ func registry(getenv func(string) string, stdout, stderr io.Writer) map[string]c
 			return fn(ctx, commands.Env{
 				Svc: svc, Out: stdout, Err: stderr, Getenv: getenv,
 				Color: commands.ColorEnabled(getenv, stdout), Links: commands.LinksEnabled(getenv, stdout),
+				Choose: mbkit.Filter,
 			}, args)
 		}
 	}
@@ -181,8 +182,9 @@ func main() {
 	os.Exit(code)
 }
 
-// run returns 0 on success and 1 on any failure: other codes (2, 126, 127,
-// 130) belong to mb and the shell, so the plugin never uses them.
+// run returns 0 on success, 130 when the person leaves a question, as mb does,
+// and 1 on any failure: 2, 126 and 127 belong to mb and the shell, so the
+// plugin never uses them.
 func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	// In completion mode stdout carries only candidates and nothing may run.
 	if getenv("MB_COMPLETE") != "" {
@@ -198,7 +200,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		fmt.Fprintf(stderr, "unknown command %q\n", args[0])
 		return 1
 	}
-	if err := handler(ctx, args[1:]); err != nil {
+	if err := handler(ctx, args[1:]); errors.Is(err, mbkit.ErrCanceled) {
+		return 130
+	} else if err != nil {
 		mbkit.Log("error", err.Error())
 		return 1
 	}

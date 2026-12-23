@@ -12,11 +12,20 @@ import (
 // Install installs one software. --version (MB_FLAG_VERSION) picks a version
 // and pins it.
 func Install(ctx context.Context, e Env, args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: install <software> [--version <version>]")
+	var options []string
+	if len(args) == 0 {
+		st, err := e.Svc.Layout.LoadState()
+		if err != nil {
+			return err
+		}
+		options = offered(e, st, false)
+	}
+	name, err := nameArg(ctx, e, "install", args, options)
+	if err != nil {
+		return err
 	}
 	version := e.Getenv("MB_FLAG_VERSION")
-	res, err := e.Svc.Install(ctx, installer.Request{Name: args[0], Version: version, Pin: version != ""})
+	res, err := e.Svc.Install(ctx, installer.Request{Name: name, Version: version, Pin: version != ""})
 	if err != nil {
 		return err
 	}
@@ -46,15 +55,17 @@ func Update(ctx context.Context, e Env, args []string) error {
 }
 
 // Remove uninstalls one software. The manifest marks it destructive, so mb
-// has already asked for confirmation (or got --yes); the plugin never asks.
+// has already asked for confirmation (or got --yes). The plugin only asks
+// which one, when no name was given.
 func Remove(ctx context.Context, e Env, args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: remove <software>")
+	name, err := nameArg(ctx, e, "remove", args, CompleteInstalled(e))
+	if err != nil {
+		return err
 	}
 	if e.Svc.Log != nil {
 		e.Svc.Log("debug", "Removal confirmed", "yes", e.Getenv("MB_YES"))
 	}
-	res, err := e.Svc.Remove(ctx, args[0])
+	res, err := e.Svc.Remove(ctx, name)
 	if err != nil {
 		return err
 	}

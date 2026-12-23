@@ -106,7 +106,7 @@ func TestList_ShowsStatusColumns(t *testing.T) {
 	if !reflect.DeepEqual(rows["alpha"], []string{"alpha", "cli", "2.0", "1.0", "update", "available"}) {
 		t.Errorf("alpha = %v", rows["alpha"])
 	}
-	if !reflect.DeepEqual(rows["beta"], []string{"beta", "app", "1.0", "-", "ok"}) {
+	if !reflect.DeepEqual(rows["beta"], []string{"beta", "app", "1.0", "-", "not", "installed"}) {
 		t.Errorf("beta = %v", rows["beta"])
 	}
 	if !reflect.DeepEqual(rows["gamma"], []string{"gamma", "cli", "1.0", "1.0", "ok"}) {
@@ -173,8 +173,8 @@ func TestList_HidesWhatHasNoDownloadHere(t *testing.T) {
 		name, flag string
 		want       map[string]string
 	}{
-		{"default", "", map[string]string{"here": "ok", "installed": "unavailable", "older": "ok"}},
-		{"all", "1", map[string]string{"here": "ok", "installed": "unavailable", "older": "ok", "mac": "unavailable", "withdrawn": "unavailable"}},
+		{"default", "", map[string]string{"here": "not installed", "installed": "unavailable", "older": "not installed"}},
+		{"all", "1", map[string]string{"here": "not installed", "installed": "unavailable", "older": "not installed", "mac": "unavailable", "withdrawn": "unavailable"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -193,7 +193,7 @@ func TestList_HidesWhatHasNoDownloadHere(t *testing.T) {
 			got := map[string]string{}
 			for name, row := range rowsByName(f.out.String()) {
 				if name != "NAME" {
-					got[name] = row[len(row)-1]
+					got[name] = strings.Join(row[4:], " ")
 				}
 			}
 			if !reflect.DeepEqual(got, tt.want) {
@@ -216,7 +216,7 @@ func TestListAndInfo_FollowTheSystemRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := rowsByName(f.out.String())
-	if !reflect.DeepEqual(rows["both"], []string{"both", "cli", "1", "-", "ok"}) || rows["only"] != nil {
+	if !reflect.DeepEqual(rows["both"], []string{"both", "cli", "1", "-", "not", "installed"}) || rows["only"] != nil {
 		t.Fatalf("rows = %v, want both at 1 and no only", rows)
 	}
 	f.out.Reset()
@@ -485,7 +485,7 @@ func TestListAndInfo_ScopeOfThisPlatform(t *testing.T) {
 		wantStatus, wantRow string
 	}{
 		{plat, "needs sudo", "Scope:        system"},
-		{other, "ok", "Scope:        user"},
+		{other, "not installed", "Scope:        user"},
 	} {
 		v := ver(plat, other)
 		a := v.Artifacts[c.system]

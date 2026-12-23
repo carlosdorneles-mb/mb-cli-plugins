@@ -24,6 +24,8 @@ type Env struct {
 	// Color paints the output and Links makes names clickable; ColorEnabled
 	// and LinksEnabled decide them.
 	Color, Links bool
+	// Choose asks the person to pick one option.
+	Choose func(ctx context.Context, prompt string, options []string) (string, error)
 }
 
 func sortedNames[V any](m map[string]V) []string {
@@ -74,7 +76,7 @@ func List(_ context.Context, e Env, args []string) error {
 			status = listStatus(sw, target, host.Platform, rec, installed)
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", name, sw.Kind, orDash(target), orDash(rec.Version), status)
-		rows = append(rows, listRow{name, sw.Homepage, status, statusColor(status, installed)})
+		rows = append(rows, listRow{name, sw.Homepage, status, statusColor(status)})
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -98,61 +100,16 @@ func listStatus(sw catalog.Software, target string, plat catalog.Platform, rec s
 		}
 		return "update available"
 	}
-	if !installed && system {
-		return "needs sudo"
+	if !installed {
+		if system {
+			return "needs sudo"
+		}
+		return "not installed"
 	}
-	if installed && !listed {
+	if !listed {
 		return "pinned, not in catalog"
 	}
 	return "ok"
-}
-
-// Info prints the details of one software.
-func Info(_ context.Context, e Env, args []string) error {
-	if len(args) != 1 {
-		return fmt.Errorf("usage: info <software>")
-	}
-	name := args[0]
-	// Checked before any lookup so a path-like name never reaches a path.
-	if !catalog.ValidName(name) {
-		return fmt.Errorf("invalid software name %q", name)
-	}
-	sw, ok := e.Svc.Catalog[name]
-	if !ok {
-		return fmt.Errorf("%s is not in the catalog", name)
-	}
-	host := e.Svc.CurrentHost()
-	target, _ := sw.RecommendedFor(host)
-	rec := sw.Versions[target]
-	fmt.Fprintf(e.Out, "Name:         %s\n", sw.Name)
-	fmt.Fprintf(e.Out, "Description:  %s\n", sw.Description)
-	fmt.Fprintf(e.Out, "Homepage:     %s\n", orDash(sw.Homepage))
-	fmt.Fprintf(e.Out, "Kind:         %s\n", sw.Kind)
-	fmt.Fprintf(e.Out, "Scope:        %s\n", sw.ScopeFor(target, host.Platform))
-	fmt.Fprintf(e.Out, "Source:       %s\n", orDash(rec.Source))
-	fmt.Fprintf(e.Out, "Recommended:  %s\n", orDash(target))
-	if sw.Kind == "shell" {
-		fmt.Fprintf(e.Out, "Shell setup:  add to ~/.zshrc or ~/.bashrc once: %s\n", e.Svc.InitLine())
-	}
-	fmt.Fprintln(e.Out)
-
-	tw := table(e.Out)
-	fmt.Fprintln(tw, "VERSION\tSOURCE\tNOTES")
-	for _, v := range sortedVersions(sw.Versions) {
-		ver := sw.Versions[v]
-		var notes []string
-		if v == target {
-			notes = append(notes, "recommended")
-		}
-		if ver.Revoked {
-			notes = append(notes, "revoked")
-		}
-		if why := ver.Unsupported(host); why != "" {
-			notes = append(notes, why)
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", v, orDash(ver.Source), strings.Join(notes, ", "))
-	}
-	return tw.Flush()
 }
 
 // Installed lists what the state file records.
