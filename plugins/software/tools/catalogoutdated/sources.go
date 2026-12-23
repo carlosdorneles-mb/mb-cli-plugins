@@ -25,20 +25,18 @@ import (
 type check struct {
 	name, version, source string
 	// latest asks the source; nil when nothing here knows how to.
-	latest func(context.Context, *client) (string, error)
+	latest latestFunc
 }
 
-var githubRe = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/`)
-
 // checksOf finds the sources of every software in the catalog itself: the
-// GitHub repository in the url, the brew formula, the PyPI package, and the
-// apt index that upstream names for the .deb files.
+// vendor in the url, the brew formula, the PyPI package, and the apt index
+// that upstream names for the .deb files.
 func checksOf(cat map[string]catalog.Software) []check {
 	var checks []check
 	for _, name := range slices.Sorted(maps.Keys(cat)) {
 		sw := cat[name]
 		found := map[string]check{}
-		add := func(version, source string, latest func(context.Context, *client) (string, error)) {
+		add := func(version, source string, latest latestFunc) {
 			// Of the versions of one source, the recommended one is what
 			// people get; without it, the newest.
 			old, ok := found[source]
@@ -58,15 +56,12 @@ func checksOf(cat map[string]catalog.Software) []check {
 				add(version, "PyPI "+v.Package, pypiLatest(v.Package))
 			case "github", "url":
 				for _, a := range v.Artifacts {
-					m := githubRe.FindStringSubmatch(a.URL)
-					switch {
-					case a.Format == "deb" && sw.Upstream != nil:
+					if a.Format == "deb" && sw.Upstream != nil {
 						add(version, "apt "+sw.Upstream.Package, aptLatest(*sw.Upstream))
-					case m != nil:
-						add(version, "GitHub "+m[1], githubLatest(m[1]))
-					default:
-						add(version, hostOf(a.URL), nil)
+						continue
 					}
+					source, latest := vendorOf(v, a.URL)
+					add(version, source, latest)
 				}
 			default:
 				add(version, v.Source, nil)
@@ -77,14 +72,6 @@ func checksOf(cat map[string]catalog.Software) []check {
 		}
 	}
 	return checks
-}
-
-func hostOf(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "?"
-	}
-	return u.Host
 }
 
 // compare says how the catalog version stands against the published one. A
@@ -111,7 +98,7 @@ var tagRe = regexp.MustCompile(`/releases/tag/[^/]*?([0-9][^/]*)$`)
 
 // githubLatest follows the page of the latest release to its tag. The API has
 // the same answer, but limits who has no token to 60 requests an hour.
-func githubLatest(repo string) func(context.Context, *client) (string, error) {
+func githubLatest(repo string) latestFunc {
 	return func(ctx context.Context, c *client) (string, error) {
 		_, final, err := c.request(ctx, http.MethodHead, "https://github.com/"+repo+"/releases/latest")
 		if err != nil {
@@ -125,7 +112,7 @@ func githubLatest(repo string) func(context.Context, *client) (string, error) {
 	}
 }
 
-func brewLatest(formula string) func(context.Context, *client) (string, error) {
+func brewLatest(formula string) latestFunc {
 	return func(ctx context.Context, c *client) (string, error) {
 		var out struct {
 			Versions struct {
@@ -139,7 +126,7 @@ func brewLatest(formula string) func(context.Context, *client) (string, error) {
 	}
 }
 
-func pypiLatest(pkg string) func(context.Context, *client) (string, error) {
+func pypiLatest(pkg string) latestFunc {
 	return func(ctx context.Context, c *client) (string, error) {
 		var out struct {
 			Info struct {
@@ -155,13 +142,14 @@ func pypiLatest(pkg string) func(context.Context, *client) (string, error) {
 
 // aptLatest is the newest version of the package in the index. The index keeps
 // the old ones too, in no promised order.
-func aptLatest(up catalog.Upstream) func(context.Context, *client) (string, error) {
+func aptLatest(up catalog.Upstream) latestFunc {
 	return func(ctx context.Context, c *client) (string, error) {
 		data, err := c.get(ctx, up.Apt)
 		if err != nil {
 			return "", err
 		}
-		var pkg, newest string
+		var pkg string
+		var versions []string
 		sc := bufio.NewScanner(bytes.NewReader(data))
 		sc.Buffer(nil, maxBody)
 		for sc.Scan() {
@@ -171,21 +159,16 @@ func aptLatest(up catalog.Upstream) func(context.Context, *client) (string, erro
 			} else if v, ok := strings.CutPrefix(line, "Package: "); ok {
 				pkg = v
 			} else if v, ok := strings.CutPrefix(line, "Version: "); ok && pkg == up.Package {
-				if _, rest, epoch := strings.Cut(v, ":"); epoch {
-					v = rest // the catalog leaves the Debian epoch out
-				}
-				if newest == "" || catalog.VersionLess(newest, v) {
-					newest = v
-				}
+				versions = append(versions, withoutEpoch(v))
 			}
 		}
 		if err := sc.Err(); err != nil {
 			return "", err
 		}
-		if newest == "" {
+		if len(versions) == 0 {
 			return "", fmt.Errorf("no package %s in %s", up.Package, up.Apt)
 		}
-		return cleaned(newest)
+		return newestOf(versions)
 	}
 }
 

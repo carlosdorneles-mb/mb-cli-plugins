@@ -15,9 +15,9 @@ import (
 	"software/internal/catalog"
 )
 
-// vendors answers in place of the network. A page starting with "https://"
+// fakeNet answers in place of the network. A page starting with "https://"
 // is a redirect, and "503" is that status.
-type vendors struct {
+type fakeNet struct {
 	mu    sync.Mutex
 	pages map[string]string
 	asked map[string]int
@@ -25,7 +25,7 @@ type vendors struct {
 	flaky string
 }
 
-func (v *vendors) RoundTrip(req *http.Request) (*http.Response, error) {
+func (v *fakeNet) RoundTrip(req *http.Request) (*http.Response, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	addr := req.URL.String()
@@ -49,8 +49,8 @@ func (v *vendors) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-func newVendors(pages map[string]string) (*vendors, *client) {
-	v := &vendors{pages: pages, asked: map[string]int{}}
+func newFakeNet(pages map[string]string) (*fakeNet, *client) {
+	v := &fakeNet{pages: pages, asked: map[string]int{}}
 	return v, newClient(&http.Client{Transport: v}, 0)
 }
 
@@ -58,29 +58,47 @@ const index = "https://apt.example.com/Packages"
 
 func testPages() map[string]string {
 	return map[string]string{
-		"https://github.com/old/tool/releases/latest":          "https://github.com/new/tool/releases/latest",
-		"https://github.com/new/tool/releases/latest":          "https://github.com/new/tool/releases/tag/tool-1.10.0",
-		"https://github.com/new/tool/releases/tag/tool-1.10.0": "page",
-		"https://formulae.brew.sh/api/formula/thing.json":      `{"versions":{"stable":"3.0.0"}}`,
-		"https://pypi.org/pypi/poetry/json":                    `{"info":{"version":"2.5.3"}}`,
-		index:                                                  "Package: thing\nVersion: 5:3.10.0-1\n\nPackage: other\nVersion: 9.0\n\nPackage: thing\nVersion: 5:3.9.0-1\n",
+		"https://github.com/old/tool/releases/latest":                                             "https://github.com/new/tool/releases/latest",
+		"https://github.com/new/tool/releases/latest":                                             "https://github.com/new/tool/releases/tag/tool-1.10.0",
+		"https://github.com/new/tool/releases/tag/tool-1.10.0":                                    "page",
+		"https://formulae.brew.sh/api/formula/thing.json":                                         `{"versions":{"stable":"3.0.0"}}`,
+		"https://pypi.org/pypi/poetry/json":                                                       `{"info":{"version":"2.5.3"}}`,
+		"https://formulae.brew.sh/api/cask/app.json":                                              `{"version":"4.103.0,249122"}`,
+		"https://dl.example.com/claude-code-releases/latest":                                      "2.1.357\n",
+		"https://dl.pstmn.io/api/version/latest":                                                  `{"version":"12.42.3"}`,
+		"https://update.code.visualstudio.com/api/releases/stable":                                `["1.99.0","1.151.1","1.151.0"]`,
+		"https://www.postgresql.org/versions.json":                                                `[{"current":false,"major":"18","latestMinor":"7"},{"current":true,"major":"19","latestMinor":"0"}]`,
+		"https://data.services.jetbrains.com/products/releases?code=TBA&latest=true&type=release": `{"TBA":[{"version":"3.10.1","build":"3.10.1.90348"}]}`,
+		"https://api.launchpad.net/1.0/ubuntu?name_or_version=24.04&ws.op=getSeries":              `{"self_link":"https://api.launchpad.net/1.0/ubuntu/noble"}`,
+		"https://api.launchpad.net/1.0/ubuntu/+archive/primary?binary_name=thing&distro_arch_series=https%3A%2F%2Fapi.launchpad.net%2F1.0%2Fubuntu%2Fnoble%2Famd64&exact_match=true&status=Published&ws.op=getPublishedBinaries": `{"entries":[
+			{"binary_package_version":"1:4.9.3-1ubuntu0.3","pocket":"Proposed"},
+			{"binary_package_version":"1:4.9.3-1ubuntu0.2","pocket":"Updates"},
+			{"binary_package_version":"1:4.9.3-1build2","pocket":"Release"}]}`,
+		index: "Package: thing\nVersion: 5:3.10.0-1\n\nPackage: other\nVersion: 9.0\n\nPackage: thing\nVersion: 5:3.9.0-1\n",
 	}
 }
 
 func TestLatest_OfEachSource(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		latest func(context.Context, *client) (string, error)
+		latest latestFunc
 		want   string
 	}{
-		"github, moved":     {githubLatest("old/tool"), "1.10.0"},
-		"brew":              {brewLatest("thing"), "3.0.0"},
-		"pypi":              {pypiLatest("poetry"), "2.5.3"},
-		"apt, any order":    {aptLatest(catalog.Upstream{Apt: index, Package: "thing"}), "3.10.0-1"},
-		"apt, not in it":    {aptLatest(catalog.Upstream{Apt: index, Package: "none"}), ""},
-		"github, not found": {githubLatest("no/release"), ""},
+		"github, moved":       {githubLatest("old/tool"), "1.10.0"},
+		"brew":                {brewLatest("thing"), "3.0.0"},
+		"pypi":                {pypiLatest("poetry"), "2.5.3"},
+		"cask":                {caskLatest("app"), "4.103.0"},
+		"claude-code":         {claudeCodeLatest("https://dl.example.com/claude-code-releases"), "2.1.357"},
+		"postman":             {postmanLatest, "12.42.3"},
+		"vscode":              {vscodeLatest, "1.151.1"},
+		"postgres":            {postgresLatest, "19.0"},
+		"toolbox":             {toolboxLatest, "3.10.1.90348"},
+		"ubuntu, not in test": {ubuntuLatest("24.04", "thing"), "4.9.3-1ubuntu0.2"},
+		"apt, any order":      {aptLatest(catalog.Upstream{Apt: index, Package: "thing"}), "3.10.0-1"},
+		"apt, not in it":      {aptLatest(catalog.Upstream{Apt: index, Package: "none"}), ""},
+		"github, not found":   {githubLatest("no/release"), ""},
 	} {
-		_, c := newVendors(testPages())
+		_, c := newFakeNet(testPages())
 		got, err := tc.latest(context.Background(), c)
 		if got != tc.want || (err == nil) != (tc.want != "") {
 			t.Errorf("%s: %q, %v; want %q", name, got, err, tc.want)
@@ -90,7 +108,7 @@ func TestLatest_OfEachSource(t *testing.T) {
 
 func TestLatest_RefusesAVersionThatIsNotOne(t *testing.T) {
 	t.Parallel()
-	_, c := newVendors(map[string]string{"https://pypi.org/pypi/x/json": `{"info":{"version":"1.0\u001b[31m"}}`})
+	_, c := newFakeNet(map[string]string{"https://pypi.org/pypi/x/json": `{"info":{"version":"1.0\u001b[31m"}}`})
 	if v, err := pypiLatest("x")(context.Background(), c); err == nil {
 		t.Errorf("got %q", v)
 	}
@@ -165,7 +183,7 @@ func writeCatalog(t *testing.T) string {
 
 func TestRun_ShowsWhatNeedsWorkFirst(t *testing.T) {
 	t.Parallel()
-	v, c := newVendors(testPages())
+	v, c := newFakeNet(testPages())
 	v.flaky = index // a failure that goes away is not reported
 	var out, errOut bytes.Buffer
 	if code := run(context.Background(), []string{writeCatalog(t)}, c, &out, &errOut); code != 0 {
@@ -190,7 +208,7 @@ func TestRun_AFailedSourceDoesNotHideTheOthers(t *testing.T) {
 	t.Parallel()
 	pages := testPages()
 	pages[index] = "503"
-	v, c := newVendors(pages)
+	v, c := newFakeNet(pages)
 	var out, errOut bytes.Buffer
 	if code := run(context.Background(), []string{writeCatalog(t)}, c, &out, &errOut); code != 1 {
 		t.Errorf("code = %d", code)
@@ -201,5 +219,32 @@ func TestRun_AFailedSourceDoesNotHideTheOthers(t *testing.T) {
 	}
 	if v.asked[index] != tries {
 		t.Errorf("index asked %d times, want %d", v.asked[index], tries)
+	}
+}
+
+// A download with no source would only ever show up as "check by hand".
+func TestChecksOf_KnowsTheShippedCatalog(t *testing.T) {
+	t.Parallel()
+	cat, err := catalog.Load(os.DirFS("../../catalog"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range checksOf(cat) {
+		if c.latest == nil {
+			t.Errorf("%s: no source for %s; add it to vendors, or to upstream in the YAML", c.name, c.source)
+		}
+	}
+}
+
+func TestVendorOf_AsksPerUbuntuRelease(t *testing.T) {
+	t.Parallel()
+	const addr = "https://launchpad.net/ubuntu/+archive/primary/+files/mysql-client-core-8.0_8.0.46-0ubuntu0.24.04.6_amd64.deb"
+	source, latest := vendorOf(catalog.Version{OS: map[string]string{"ubuntu": "24.04"}}, addr)
+	if source != "Ubuntu 24.04 mysql-client-core-8.0" || latest == nil {
+		t.Errorf("source = %q", source)
+	}
+	// A range is not one release to ask about.
+	if source, latest := vendorOf(catalog.Version{OS: map[string]string{"ubuntu": ">=24.04"}}, addr); source != "launchpad.net" || latest != nil {
+		t.Errorf("source = %q", source)
 	}
 }

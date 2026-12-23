@@ -45,7 +45,7 @@ O comando compara a versão do catálogo com a mais nova de cada fabricante. Ele
 |---|---|
 | `outdated` | Há versão nova. Siga [Atualizar a versão](#atualizar-a-versão). |
 | `failed` | A fonte não respondeu, e o motivo está no fim. Rode de novo; o comando sai com erro. |
-| `check by hand` | O comando não sabe consultar esse fabricante. Veja no site dele. |
+| `check by hand` | O comando não sabe consultar esse fabricante. Veja no site dele. Hoje nenhum software está assim, e um teste avisa se um novo ficar. |
 | `newer than published` | O catálogo está à frente da fonte. Confira se o fabricante retirou a versão. |
 | `ok` | Está na versão mais nova. |
 
@@ -54,6 +54,9 @@ Um software que vem de lugares diferentes em cada sistema tem uma linha por font
 De onde vem a versão mais nova:
 
 - **GitHub, brew e PyPI:** o comando descobre pela `url`, pela `formula` e pelo `package` do YAML. No GitHub, vale o release marcado como `latest`, então pré-lançamento não conta.
+- **Pacotes do Ubuntu (`launchpad.net`):** consulta o Launchpad, uma linha por Ubuntu. Conta o que está em `Release`, `Security` e `Updates`.
+- **`claude-code`, `jetbrains-toolbox`, `postman`, `psql` (macOS) e `vscode`:** consulta o endereço do próprio fabricante.
+- **`docker-desktop` e `mysql` (macOS):** consulta o brew, que acompanha os dois. A Docker só publica para programas uma versão intermediária, e a MySQL só tem a página de download.
 - **`.deb` do repositório do fabricante:** declare `upstream`, no software:
 
   ```yaml
@@ -63,6 +66,7 @@ De onde vem a versão mais nova:
   ```
 
   Com uma versão por Ubuntu, use o índice do Ubuntu da versão `recommended`. Só ela é comparada.
+- **Outro fabricante:** acrescente a consulta dele em `tools/catalogoutdated/vendors.go`.
 
 ## Atualizar a versão
 
