@@ -62,7 +62,8 @@ HOME="$T" PATH="$T/fake:$PATH" MB_PLUGIN_DIR="$PWD" MB_PLUGIN_DATA="$T/data" \
 - **O estado é gravado por último e sob a trava** (`Layout.Lock`). Campo novo no `state.json` é opcional, para o arquivo antigo continuar lendo.
 - **Texto de fora** (saída de programa, nome de pacote) passa por `oneLine` antes de ir para mensagem.
 - **Códigos de saída:** `0`, `1` (falha ou resposta não) e `130` (pergunta cancelada ou <kbd>Ctrl</kbd>+<kbd>C</kbd>). Nunca `2`, `126` nem `127`.
-- **Resultado em stdout; log, progresso e perguntas em stderr.** O `list --json` é contrato: acrescente campos, nunca renomeie nem remova.
+- **Resultado em stdout; log, progresso e perguntas em stderr.** O `list --json` e o `info --json` são contrato: acrescente campos, nunca renomeie nem remova.
+- **`list` e `info` não gravam nada.** O manifest os declara `read_only`, e agentes de IA os rodam com base nisso. Registrar uma cópia de fora é do `install` e do `update` (`internal/commands/readonly_test.go` confere).
 - **Cor só acrescenta estilo:** o texto sem cor diz a mesma coisa.
 - **Sem terminal nunca espera resposta:** siga o padrão seguro ou falhe dizendo a flag que resolve.
 

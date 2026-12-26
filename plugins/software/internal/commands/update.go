@@ -93,7 +93,7 @@ func updateAll(ctx context.Context, e Env) error {
 		errs = append(errs, err)
 	}
 	for _, name := range sortedNames(fresh) {
-		res, err := e.Svc.Adopt(name, fresh[name], false)
+		res, err := e.Svc.Adopt(name, fresh[name])
 		t.add(name, res, err)
 		errs = append(errs, err)
 	}
@@ -310,10 +310,10 @@ func takeOver(ctx context.Context, e Env, name string, report func(installer.Res
 		return from, false, fmt.Errorf("%s: cannot read the version of the %s", name, s.outside)
 	case e.Svc.RevokedVersion(name, s.version) != "":
 		// Recorded first, so that the update knows it may go back a version.
-		_, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version}, false)
+		_, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version})
 		return from, false, err
 	case s.status == statusOutsideNew, s.status == statusOutside && e.Getenv("MB_FLAG_FORCE") != "1":
-		res, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version}, false)
+		res, err := e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version})
 		if err == nil {
 			report(res)
 		}

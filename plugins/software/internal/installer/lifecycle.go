@@ -71,21 +71,15 @@ type UpdateHooks struct {
 // SystemPackage is an installed Debian package.
 type SystemPackage struct{ Name, Version string }
 
-// Adopt records pkg, installed outside this plugin, as name. It touches only
-// the state file, so it needs no sudo, and a remove leaves the package in
-// place. The record of one that is not behind the catalog takes the catalog
-// version, as when apt moves a package past it, but a revoked version is kept
-// as it is, or nothing would replace it.
-func (s *Service) Adopt(name string, pkg SystemPackage, behind bool) (Result, error) {
+// Adopt records pkg, installed outside this plugin and not behind the catalog,
+// as name. It touches only the state file, so it needs no sudo, and a remove
+// leaves the package in place. The record takes the catalog version, as when
+// apt moves a package past it, but a revoked version is kept as it is, or
+// nothing would replace it.
+func (s *Service) Adopt(name string, pkg SystemPackage) (Result, error) {
 	res := Result{Name: name, Version: pkg.Version}
 	target, ok := s.Catalog[name].RecommendedFor(s.CurrentHost())
 	version := target
-	if behind {
-		version = pkg.Version
-		if _, v, ok := strings.Cut(version, ":"); ok {
-			version = v // the Debian epoch
-		}
-	}
 	if v := s.RevokedVersion(name, pkg.Version); v != "" {
 		version = v
 	}

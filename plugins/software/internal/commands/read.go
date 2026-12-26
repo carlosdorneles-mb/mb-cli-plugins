@@ -129,20 +129,6 @@ func (s state) loose(e Env, name string) bool {
 	return s.version != "" && slices.Contains(e.Svc.LooseFiles(name), s.outside)
 }
 
-// adopt records the copy from outside that s describes. ok is false when it is
-// not one this plugin can manage.
-func (s state) adopt(e Env, name string) (res installer.Result, ok bool, err error) {
-	if pkg := s.systemPackage(); pkg != "" && s.version != "" {
-		res, err = e.Svc.Adopt(name, installer.SystemPackage{Name: pkg, Version: s.version}, s.status == statusOutsideOld)
-		return res, true, err
-	}
-	if s.loose(e, name) {
-		res, err = e.Svc.AdoptFiles(name, s.version)
-		return res, true, err
-	}
-	return res, false, nil
-}
-
 // adoptLoose records the loose files of those of names that have them, which
 // changes nothing on the machine. What cannot be recorded now stays as it is.
 func adoptLoose(ctx context.Context, e Env, names []string) error {
@@ -155,7 +141,11 @@ func adoptLoose(ctx context.Context, e Env, names []string) error {
 		if _, installed := st.Records[name]; installed || len(e.Svc.LooseFiles(name)) == 0 {
 			continue
 		}
-		res, _, err := ownState(ctx, e, st, e.Svc.Catalog[name]).adopt(e, name)
+		s := ownState(ctx, e, st, e.Svc.Catalog[name])
+		if !s.loose(e, name) {
+			continue
+		}
+		res, err := e.Svc.AdoptFiles(name, s.version)
 		if err != nil {
 			e.log("debug", err.Error())
 		}
@@ -163,14 +153,10 @@ func adoptLoose(ctx context.Context, e Env, names []string) error {
 			adopted = append(adopted, name)
 		}
 	}
-	sayAdopted(e, adopted)
-	return nil
-}
-
-func sayAdopted(e Env, names []string) {
-	if len(names) > 0 {
-		e.log("info", "Now managed by mb: "+strings.Join(names, ", "))
+	if len(adopted) > 0 {
+		e.log("info", "Now managed by mb: "+strings.Join(adopted, ", "))
 	}
+	return nil
 }
 
 // unlisted keeps the software out of the lists while it is not on the machine.

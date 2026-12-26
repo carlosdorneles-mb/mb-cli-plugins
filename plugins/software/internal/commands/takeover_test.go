@@ -143,7 +143,20 @@ func TestUpdateAll_AsksAboutOutdatedPackagesFromOutside(t *testing.T) {
 	}
 }
 
-func TestList_RecordsPackagesFromOutside(t *testing.T) {
+func TestList_ShowsPackagesFromOutside(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, have, status string }{
+		{"older", "1:1-1", "outdated, installed outside mb"},
+		{"same", "2-1", "installed outside mb"},
+		{"newer", "3-1", "newer, installed outside mb"},
+	} {
+		if got := statusOf(t, withSystem(t, c.have), "tool"); got != c.status {
+			t.Errorf("%s: status = %q, want %q", c.name, got, c.status)
+		}
+	}
+}
+
+func TestList_RecordedPackages(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, have, recorded, installed, status string }{
 		{"older", "1:1-1", "1-1", "1-1", "update available, needs sudo"},
@@ -155,28 +168,30 @@ func TestList_RecordsPackagesFromOutside(t *testing.T) {
 		bad := f.svc.Catalog["tool"].Versions["2"]
 		bad.Revoked = true
 		f.svc.Catalog["tool"].Versions["4"] = bad
-		var said string
-		f.svc.Log = func(level, msg string, _ ...string) {
-			if level == "info" {
-				said = msg
-			}
+		rec := store.Record{Name: "tool", Version: c.recorded, Scope: "system", Source: "url", Package: "tool", Format: "deb", Preexisting: true}
+		if err := f.svc.Layout.SaveState(store.State{Records: map[string]store.Record{"tool": rec}}); err != nil {
+			t.Fatal(err)
 		}
-		// The second list shows the same as the one that recorded it.
-		for range 2 {
-			f.out.Reset()
-			if got := statusOf(t, f, "tool"); got != c.status {
-				t.Errorf("%s: status = %q", c.name, got)
-			}
-			if row := rowsByName(f.out.String())["tool"]; row[3] != c.installed {
-				t.Errorf("%s: row = %v", c.name, row)
-			}
+		if got := statusOf(t, f, "tool"); got != c.status {
+			t.Errorf("%s: status = %q", c.name, got)
 		}
-		if said != "Now managed by mb: tool" {
-			t.Errorf("%s: said %q", c.name, said)
+		if row := rowsByName(f.out.String())["tool"]; row[3] != c.installed {
+			t.Errorf("%s: row = %v", c.name, row)
 		}
-		if rec := f.records(t)["tool"]; rec.Version != c.recorded || !rec.Preexisting {
-			t.Errorf("%s: record = %+v", c.name, rec)
-		}
+	}
+}
+
+// A list used to record an outdated package, and the next update then took it with sudo without asking.
+func TestUpdateAll_StillAsksAfterAList(t *testing.T) {
+	t.Parallel()
+	f := withSystem(t, "1")
+	if _, err := listWith(t, f); err != nil {
+		t.Fatal(err)
+	}
+	e, asked := f.env(), false
+	e.Confirm = func(context.Context, string) error { asked = true; return mbkit.ErrDeclined }
+	if err := Update(context.Background(), e, nil); err != nil || !asked || len(f.records(t)) != 0 {
+		t.Errorf("err = %v, asked = %v, records = %v", err, asked, f.records(t))
 	}
 }
 
@@ -184,8 +199,8 @@ func TestRemove_AReleasedPackageIsRecordedAgainOnlyByName(t *testing.T) {
 	t.Parallel()
 	f := withSystem(t, "2")
 	ctx, e := context.Background(), f.env()
-	if err := List(ctx, e, nil); err != nil {
-		t.Fatal(err)
+	if err := Update(ctx, e, nil); err != nil || len(f.records(t)) != 1 {
+		t.Fatalf("update: %v, records = %v", err, f.records(t))
 	}
 	if err := Remove(ctx, e, []string{"tool"}); err != nil {
 		t.Fatal(err)

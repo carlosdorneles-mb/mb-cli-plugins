@@ -9,14 +9,38 @@ import (
 	"strings"
 
 	"software/internal/catalog"
+	"software/internal/mbkit"
 	"software/internal/store"
 )
 
-// Info prints the details of one software.
+// infoItem is a contract with scripts, as listItem.
+type infoItem struct {
+	listItem
+	Scope    string        `json:"scope"`
+	Source   string        `json:"source"`
+	Versions []infoVersion `json:"versions"`
+}
+
+// infoVersion is one row of the version table. Unsupported is why it does not
+// serve this machine, null when it does.
+type infoVersion struct {
+	Version     string  `json:"version"`
+	Source      string  `json:"source"`
+	Recommended bool    `json:"recommended"`
+	Installed   bool    `json:"installed"`
+	Revoked     bool    `json:"revoked"`
+	Unsupported *string `json:"unsupported"`
+}
+
+// Info prints the details of one software, for scripts with --json (MB_OUTPUT).
 func Info(ctx context.Context, e Env, args []string) error {
 	st, err := e.Svc.Layout.LoadState()
 	if err != nil {
 		return err
+	}
+	asJSON := e.Getenv("MB_OUTPUT") == "json"
+	if asJSON && len(args) == 0 {
+		return missingName("info", mbkit.ErrNoTerminal) // a script has no one to pick from the list
 	}
 	name, err := nameArg(ctx, e, "info", args, offered(ctx, e, st, true))
 	if err != nil {
@@ -37,6 +61,17 @@ func Info(ctx context.Context, e Env, args []string) error {
 	rec, installed := st.Records[name]
 	current := currentState(ctx, e, st, sw)
 	target, status := current.target, current.status
+	if asJSON {
+		item := infoItem{
+			listItem: toListItem(sw, current), Scope: sw.ScopeFor(target, host.Platform),
+			Source: sw.Versions[target].Source, Versions: []infoVersion{},
+		}
+		for _, v := range sortedVersions(sw.Versions) {
+			ver := sw.Versions[v]
+			item.Versions = append(item.Versions, infoVersion{v, ver.Source, v == target, v == rec.Version, ver.Revoked, orNull(ver.Unsupported(host))})
+		}
+		return writeJSON(e.Out, item)
+	}
 	have := orDash(current.version)
 	if current.outside != "" {
 		have = "outside mb (" + current.outside + ")"
@@ -90,7 +125,7 @@ func Info(ctx context.Context, e Env, args []string) error {
 	b.WriteString("\n" + versionTable(sw, host, target, rec.Version, e.Color))
 	next, command := nextStep(name, status, rec, installed)
 	switch {
-	case status == statusOutsideOld && current.systemPackage() != "":
+	case status == statusOutsideOld && (current.systemPackage() != "" || current.loose(e, name)):
 		next, command = "Update", "mb software update "+name
 	case sw.UpdateOnly && current.by == "":
 		next, command = "", ""

@@ -9,7 +9,7 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
 ## Uso
 
     mb software list [--all] [--kind <tipo>] [--installed | --missing | --outdated] [--filter | --json]
-    mb software info [software]
+    mb software info [software] [--json]
     mb software install [software] [--version <versão>] [--with-companions] [--with-setup | --without-setup] [--yes]
     mb software update [software] [--force] [--with-setup | --without-setup]
     mb software remove [software] [--with-companions] [--with-setup | --without-setup] [--yes]
@@ -18,8 +18,8 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
 
 | Comando | O que faz |
 |---|---|
-| `list` (ou `ls`) | Mostra os softwares do catálogo que têm versão para esta máquina, e os já instalados: a versão recomendada para ela, a instalada e o estado (veja [Lista de softwares](#lista-de-softwares)). |
-| `info` | Mostra a descrição, o estado (o mesmo do `list`), a versão instalada, o site e as versões, com as notas `recommended`, `installed`, `revoked` ou o motivo de não servir para esta máquina. No fim, sugere o comando de instalar ou atualizar, quando couber. |
+| `list` (ou `ls`) | Mostra os softwares do catálogo que têm versão para esta máquina, e os já instalados: a versão recomendada para ela, a instalada e o estado (veja [Lista de softwares](#lista-de-softwares)). Só mostra: não registra nem altera nada. |
+| `info` | Mostra a descrição, o estado (o mesmo do `list`), a versão instalada, o site e as versões, com as notas `recommended`, `installed`, `revoked` ou o motivo de não servir para esta máquina. No fim, sugere o comando de instalar ou atualizar, quando couber. Também só mostra. `--json` imprime tudo para scripts (veja [Info em JSON](#info-em-json)). |
 | `install` (ou `i`) | Instala a versão recomendada. `--version` instala outra versão do catálogo e a **fixa**: `update` deixa de mexer nela (veja [Versão fixada (pin)](#versão-fixada-pin)). Se já existe uma cópia instalada por fora, pergunta antes (veja [Cópia instalada por fora](#cópia-instalada-por-fora)). |
 | `update` (ou `up`) | Atualiza um software, ou todos os que o plugin instalou, para a versão recomendada. Um pacote `.deb` do sistema instalado por fora também pode ser atualizado, pelo nome ou respondendo à pergunta do `update` sem nome (veja [Atualizar uma cópia de fora](#atualizar-uma-cópia-de-fora)). Sem `--force`, quem já está na versão fica como está. Versão revogada é trocada mesmo se estava fixada. |
 | `update --force` | Baixa e reinstala mesmo na versão atual, e também atualiza software fixado, que deixa de ser fixado. |
@@ -106,7 +106,7 @@ A coluna `STATUS` mostra o estado:
 | `downgrade available` | O catálogo voltou a recomendada para uma versão mais antiga que a instalada, e o `update` vai para ela. |
 | `needs sudo` | Não está instalado, e instalar pede administrador. Também aparece depois dos dois estados acima (`update available, needs sudo`). O `list` não confere se a sua conta tem. |
 | `installed outside mb` | O plugin achou uma cópia instalada de outro jeito (`apt`, `brew`, à mão). A coluna `INSTALLED` traz a versão dela, ou `-` se não der para saber, e o `info` mostra onde ela está (veja [Limites conhecidos](#limites-conhecidos)). |
-| `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. Um pacote `.deb` do sistema só fica assim depois de um `remove`, e o `update <software>` o [assume de novo](#atualizar-uma-cópia-de-fora). Um [comando solto](#comando-solto-em-localbin) não fica assim. Os demais, atualize pela ferramenta que a instalou. |
+| `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. O `update <software>` atualiza um [pacote `.deb` do sistema](#atualizar-uma-cópia-de-fora) ou um [comando solto](#comando-solto-em-localbin). Os demais, atualize pela ferramenta que a instalou. O `info` sugere o `update` quando ele serve. |
 | `newer, installed outside mb` | Essa cópia é mais nova que a recomendada. |
 | `ok, missing <software>` | O software está instalado pelo plugin, mas falta um complemento dele (veja [Complementos](#complementos)). Também aparece depois de outros estados. |
 | `not installed, hidden` | O software é oculto e só aparece com `--all` enquanto não está instalado. |
@@ -151,6 +151,22 @@ Na coluna `INSTALLED`, a versão de uma cópia instalada por fora sai apagada, p
 mb software list --outdated --json | mbkit json query -r '.[].name'
 ```
 
+## Info em JSON
+
+`mb software info <software> --json` imprime um objeto com os mesmos campos de um item da [lista em JSON](#lista-em-json), mais estes:
+
+| Campo | Valor |
+|---|---|
+| `scope` | `user` ou `system`, na versão recomendada. |
+| `source` | De onde vem a versão recomendada (`github`, `url`, `apt`, `brew` ou `uv`); `""` se nenhuma serve para esta máquina. |
+| `versions` | As versões do catálogo, da mais antiga para a mais nova: um array de `{"version", "source", "recommended", "installed", "revoked", "unsupported"}`. `installed` marca a que o plugin registrou, e `unsupported` traz o motivo de a versão não servir para esta máquina, ou `null`. |
+
+Com `--json`, o nome é obrigatório: sem ele, sai com `1`, sem abrir a lista.
+
+```sh
+mb software info jq --json | mbkit json query -r '.versions[] | select(.unsupported == null) | .version'
+```
+
 ## Cópia instalada por fora
 
 O plugin só altera o que foi instalado de outro jeito em dois casos: um pacote `.deb` do sistema, que ele [atualiza](#atualizar-uma-cópia-de-fora), e um comando solto em `~/.local/bin`, que ele [assume](#comando-solto-em-localbin). Ao rodar `mb software install` num software que já está na máquina por fora:
@@ -184,9 +200,9 @@ Sobre os pacotes `.deb`:
 - Se a versão nova obrigasse o `apt-get` a remover outro pacote da máquina, a atualização falha e nada muda (`--no-remove`). Pode acontecer com o `redis-cli` em quem tem o `redis-server` do Ubuntu.
 - Depois de assumido, o software aparece no `list` como instalado pelo plugin e entra no `update` sem nome.
 - O `remove` de um pacote que já estava na máquina só esquece o registro (`psql is no longer managed by mb, package postgresql-client-16 left in place`). O pacote continua instalado. Isso vale também para quem usou o `install`.
-- O `list` registra, sem perguntar, todos os pacotes `.deb` de fora que encontra, desatualizados ou não, e diz quais (`Now managed by mb: psql, vscode`). Ele não instala nem atualiza nada. O `update` sem nome registra os que já estão em dia.
+- O `list` e o `info` só mostram esses pacotes (`installed outside mb`), sem registrar nenhum. O `update` sem nome registra os que já estão em dia ou mais novos.
 - Registrado, o pacote passa a ser atualizado pelo `update` sem nome, sem a pergunta abaixo.
-- O `remove` desfaz o registro, e o `list` e o `update` sem nome não o refazem. Para voltar, use `mb software update <software>`.
+- O `remove` desfaz o registro, e o `update` sem nome não o refaz enquanto o pacote estiver em dia. Desatualizado, ele entra na pergunta abaixo. Para voltar, use `mb software update <software>`.
 - Se o `apt` atualizar um pacote registrado, o `list` mostra a versão que está na máquina, e o `update` só acerta o registro.
 - Versão que o catálogo revogou conta como desatualizada, mesmo mais nova: o `update` a troca pela recomendada.
 - O `update` sem nome procura ainda os desatualizados que não estão registrados. Se houver, mostra quais são e pergunta uma vez, antes de atualizar qualquer software:
@@ -208,9 +224,9 @@ Vários instaladores deixam o executável direto em `~/.local/bin`, o mesmo luga
 
 | Comando | O que faz |
 |---|---|
-| `list` | Registra o software na versão que encontrou e avisa (`Now managed by mb: jq, uv`). Não mexe nos arquivos. |
-| `update` e `install` | Baixam e conferem a recomendada, e só então trocam os arquivos pelos links do plugin. Se algo falhar, os arquivos antigos ficam como estavam. Cópia em dia ou mais nova só é registrada. |
-| `remove` | **Apaga os arquivos**, mesmo que ainda sejam os originais. Nesse caso, antes mostra quais são e pergunta. `--yes` pula a pergunta. |
+| `list` e `info` | Só mostram a cópia, como `installed outside mb`. |
+| `update` e `install` | Baixam e conferem a recomendada, e só então trocam os arquivos pelos links do plugin. Se algo falhar, os arquivos antigos ficam como estavam. Cópia em dia ou mais nova só é registrada. O `update` sem nome registra todas e avisa (`Now managed by mb: jq, uv`). |
+| `remove` | Só age numa cópia já registrada. **Apaga os arquivos**, mesmo que ainda sejam os originais. Nesse caso, antes mostra quais são e pergunta. `--yes` pula a pergunta. |
 
 Só vale quando todas estas condições são verdadeiras:
 
@@ -226,9 +242,9 @@ O `claude-code` fica onde o instalador oficial da Anthropic o coloca: cada vers�
 
 | Comando | O que faz |
 |---|---|
-| `list` | Registra a cópia do instalador oficial e avisa. Não mexe nos arquivos. |
+| `list` e `info` | Só mostram a cópia do instalador oficial, como `installed outside mb`. |
 | `update` e `install` | Baixam e conferem a recomendada, guardam ao lado das outras e trocam o link. As versões que o plugin não instalou ficam. |
-| `remove` | **Apaga o link e todas as versões da pasta.** Se alguma não foi instalada pelo plugin, antes mostra os arquivos e pergunta. `--yes` pula a pergunta. Configurações e conversas, em `~/.claude`, ficam. |
+| `remove` | Só age numa cópia já registrada. **Apaga o link e todas as versões da pasta.** Se alguma não foi instalada pelo plugin, antes mostra os arquivos e pergunta. `--yes` pula a pergunta. Configurações e conversas, em `~/.claude`, ficam. |
 
 A atualização automática do próprio software continua funcionando: o `list` mostra a versão que está no link, e uma mais nova que a do catálogo é mantida.
 

@@ -8,13 +8,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"slices"
 	"strings"
 	"sync"
 
 	"software/internal/catalog"
 	"software/internal/mbkit"
-	"software/internal/store"
 )
 
 // listFilter keeps part of the list; empty is what to say when nothing is left.
@@ -47,7 +45,8 @@ func pickFilter(getenv func(string) string) (listFilter, error) {
 // with no download for this machine, hidden or update_only, is left out unless it is installed or
 // --all (MB_FLAG_ALL) is given. --kind (MB_FLAG_KIND), --installed, --missing
 // and --outdated keep part of it, --json (MB_OUTPUT) prints it for scripts, and --filter
-// (MB_FLAG_FILTER) lets the person pick one to see its details.
+// (MB_FLAG_FILTER) lets the person pick one to see its details. It changes
+// nothing: a copy from outside is only recorded by install and update.
 func List(ctx context.Context, e Env, args []string) error {
 	if len(args) != 0 {
 		return errors.New("usage: list [--all] [--kind <kind>] [--installed | --missing | --outdated] [--filter] [--json]")
@@ -88,9 +87,6 @@ func List(ctx context.Context, e Env, args []string) error {
 		wg.Go(func() { states[i] = currentState(ctx, e, st, sw) })
 	}
 	wg.Wait()
-	if err := adoptListed(ctx, e, st, listed, states); err != nil {
-		return err
-	}
 	// The filters depend on the state, so they come after it.
 	var shown []catalog.Software
 	var kept []state
@@ -126,41 +122,6 @@ func List(ctx context.Context, e Env, args []string) error {
 	}
 	_, err = io.WriteString(e.Out, paintList(text, rows, e.Color, e.Links))
 	return err
-}
-
-// adoptListed records the system packages and loose files from outside, so that update takes
-// care of them, and updates their states. It installs nothing. One that cannot
-// be recorded now, as during an install, stays listed as it is.
-func adoptListed(ctx context.Context, e Env, st store.State, listed []catalog.Software, states []state) error {
-	var adopted []string
-	for i, s := range states {
-		name := listed[i].Name
-		if s.by != "outside" || st.Released[name] {
-			continue
-		}
-		_, ok, err := s.adopt(e, name)
-		if err != nil {
-			e.log("debug", err.Error())
-		}
-		if !ok || err != nil {
-			continue
-		}
-		adopted = append(adopted, name)
-	}
-	if len(adopted) == 0 {
-		return nil
-	}
-	st, err := e.Svc.Layout.LoadState()
-	if err != nil {
-		return err
-	}
-	for i, sw := range listed {
-		if slices.Contains(adopted, sw.Name) {
-			states[i] = currentState(ctx, e, st, sw)
-		}
-	}
-	sayAdopted(e, adopted)
-	return nil
 }
 
 // pickAndShow offers the lines of the list, so the person chooses knowing the
@@ -224,28 +185,37 @@ type listCompanion struct {
 }
 
 func listJSON(w io.Writer, shown []catalog.Software, states []state) error {
-	orNull := func(s string) *string {
-		if s == "" {
-			return nil
-		}
-		return &s
-	}
 	// Never nil, so an empty list prints [] and not null.
 	items := make([]listItem, len(shown))
 	for i, sw := range shown {
-		s := states[i]
-		items[i] = listItem{
-			Name: sw.Name, Description: sw.Description, Kind: sw.Kind, Homepage: orNull(sw.Homepage),
-			Recommended: s.target, Version: orNull(s.version), InstalledBy: orNull(s.by),
-			Location: orNull(s.outside), Pinned: s.pinned, Outdated: s.outdated(), Hidden: sw.Hidden, UpdateOnly: sw.UpdateOnly, Status: s.label(sw),
-			Companions: make([]listCompanion, len(s.companions)),
-		}
-		for j, c := range s.companions {
-			items[i].Companions[j] = listCompanion{c.name, c.by != ""}
-		}
+		items[i] = toListItem(sw, states[i])
 	}
+	return writeJSON(w, items)
+}
+
+func toListItem(sw catalog.Software, s state) listItem {
+	item := listItem{
+		Name: sw.Name, Description: sw.Description, Kind: sw.Kind, Homepage: orNull(sw.Homepage),
+		Recommended: s.target, Version: orNull(s.version), InstalledBy: orNull(s.by),
+		Location: orNull(s.outside), Pinned: s.pinned, Outdated: s.outdated(), Hidden: sw.Hidden, UpdateOnly: sw.UpdateOnly, Status: s.label(sw),
+		Companions: make([]listCompanion, len(s.companions)),
+	}
+	for i, c := range s.companions {
+		item.Companions[i] = listCompanion{c.name, c.by != ""}
+	}
+	return item
+}
+
+func orNull(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	return enc.Encode(items)
+	return enc.Encode(v)
 }

@@ -12,6 +12,19 @@ import (
 	"software/internal/verify"
 )
 
+// echoRunner answers what the one-line script c.Name would echo. Running a file
+// just written fails with "text file busy" when a parallel test forks meanwhile.
+type echoRunner struct{}
+
+func (echoRunner) Run(_ context.Context, c verify.Cmd) (string, error) {
+	script, err := os.ReadFile(c.Name)
+	if err != nil {
+		return "", err
+	}
+	_, said, _ := strings.Cut(string(script), "echo ")
+	return said, nil
+}
+
 // withLoose is served 1 and 2 with a copy of tool at have, a plain file in
 // Bin that this plugin did not put there.
 func withLoose(t *testing.T, have string) (f *fixture, path string) {
@@ -20,7 +33,7 @@ func withLoose(t *testing.T, have string) (f *fixture, path string) {
 	entry := f.svc.Catalog["tool"]
 	entry.VersionCommand = []string{"tool"}
 	f.svc.Catalog["tool"] = entry
-	f.svc.Runner = verify.ExecRunner{}
+	f.svc.Runner = echoRunner{}
 	path = filepath.Join(f.svc.Layout.Bin, "tool")
 	f.svc.LookPath = func(string) (string, error) {
 		if _, err := os.Stat(path); err != nil {
@@ -48,9 +61,18 @@ func isLink(t *testing.T, path string) bool {
 	return err == nil && fi.Mode()&os.ModeSymlink != 0
 }
 
-func TestLoose_ListRecordsAndUpdateReplaces(t *testing.T) {
+// recordLoose leaves the copy recorded and in place, as an update does with one it could not replace.
+func recordLoose(t *testing.T, f *fixture) {
+	t.Helper()
+	if err := adoptLoose(context.Background(), f.env(), []string{"tool"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoose_RecordedThenReplacedByUpdate(t *testing.T) {
 	t.Parallel()
 	f, path := withLoose(t, "1")
+	recordLoose(t, f)
 	out, err := listWith(t, f)
 	if err != nil || !strings.Contains(out, "update available") || isLink(t, path) {
 		t.Fatalf("list = %q, %v", out, err)
@@ -73,7 +95,6 @@ func TestLoose_ListRecordsAndUpdateReplaces(t *testing.T) {
 	}
 }
 
-// Without a list before, each command records the copy by itself.
 func TestLoose_EachCommandTakesItOver(t *testing.T) {
 	t.Parallel()
 	install := func(ctx context.Context, e Env) error { return Install(ctx, e, []string{"tool"}) }
@@ -110,9 +131,7 @@ func TestLoose_EachCommandTakesItOver(t *testing.T) {
 func TestLoose_OwnUpdaterMovedToARevokedVersion(t *testing.T) {
 	t.Parallel()
 	f, path := withLoose(t, "2")
-	if _, err := listWith(t, f); err != nil {
-		t.Fatal(err)
-	}
+	recordLoose(t, f)
 	entry := f.svc.Catalog["tool"]
 	bad := entry.Versions["3"]
 	bad.Revoked = true
@@ -168,9 +187,7 @@ func TestLoose_RemoveAsksBeforeDeletingTheOriginals(t *testing.T) {
 		{name: "--yes", yes: "1", gone: true},
 	} {
 		f, path := withLoose(t, "1")
-		if _, err := listWith(t, f); err != nil {
-			t.Fatal(err)
-		}
+		recordLoose(t, f)
 		// A folder the person keeps where this plugin would install.
 		mine := filepath.Join(f.svc.Layout.Opt, "tool", "mine")
 		if err := os.MkdirAll(mine, 0o755); err != nil {

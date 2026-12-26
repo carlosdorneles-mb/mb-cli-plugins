@@ -6,10 +6,10 @@ os: [linux, darwin]
 requires:
   - mbkit
 commands:
-  # Not read_only: list records the software found outside mb, and update takes care of it from then on.
   - name: list
     short: List the approved software
     aliases: [ls]
+    read_only: true
     run: run/list.sh
     json: true
     flags:
@@ -36,6 +36,7 @@ commands:
     short: Show the details of a software
     read_only: true
     run: run/info.sh
+    json: true
     args:
       - name: software
         complete: true
