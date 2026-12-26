@@ -6,6 +6,7 @@ os: [linux, darwin]
 requires:
   - mbkit
 commands:
+  # Not read_only: list records the software found outside mb, and update takes care of it from then on.
   - name: list
     short: List the approved software
     aliases: [ls]
@@ -33,10 +34,12 @@ commands:
         description: search the list, pick a software and show its details
   - name: info
     short: Show the details of a software
+    read_only: true
     run: run/info.sh
     args:
       - name: software
         complete: true
+        description: name of the software, as shown by mb software list
   - name: install
     short: Install a software
     aliases: [i]
@@ -44,6 +47,7 @@ commands:
     args:
       - name: software
         complete: true
+        description: name of the software, as shown by mb software list
     flags:
       - name: version
         type: string
@@ -67,6 +71,7 @@ commands:
     args:
       - name: software
         complete: true
+        description: name of the software, as shown by mb software list
     flags:
       - name: force
         type: bool
@@ -85,6 +90,7 @@ commands:
     args:
       - name: software
         complete: true
+        description: name of the software, as shown by mb software list
     flags:
       - name: with-companions
         type: bool
