@@ -12,6 +12,7 @@ commands:
     read_only: true
     run: run/list.sh
     json: true
+    mcp: true
     flags:
       - name: all
         type: bool
@@ -28,7 +29,7 @@ commands:
         description: show only what is not installed
       - name: outdated
         type: bool
-        description: show only installed software older than the recommended version
+        description: show only installed software that is outdated or revoked
       - name: filter
         type: bool
         description: search the list, pick a software and show its details
@@ -37,6 +38,7 @@ commands:
     read_only: true
     run: run/info.sh
     json: true
+    mcp: true
     args:
       - name: software
         complete: true

@@ -48,6 +48,7 @@ Antes de dar uma tarefa como pronta, rode `make validate`. Se mexeu num plugin, 
 - **Texto do manifest em inglês e em ASCII.** `short` começa com maiúscula e não tem ponto final; `description` de argumento e de flag começa com minúscula e não tem ponto final. Nomes seguem `^[a-z][a-z0-9-]*$`. O `validate` confere.
 - **Descreva todo argumento e toda flag** (`description`): é o que a ajuda mostra e o que um agente de IA lê no `mb plugins info --json`. O `validate` avisa quando falta.
 - **`read_only: true` em comando que só consulta,** com qualquer argumento ou flag. Gravar estado que muda o que outro comando faz não é só consulta. O `mb` não confere a marca: prove com um teste. Quem apaga ou muda algo importante leva `destructive: true`. A página `manifest` traz a regra completa.
+- **`mcp: true` só em consulta cuja saída pode sair da máquina.** O campo libera o comando para clientes de IA (`mb mcp`), e o que ele imprime vai para o provedor do modelo. Nunca em comando que devolve dado pessoal de cliente, segredo ou token.
 - **Grupos na ajuda:** um nível com mais de 8 comandos visíveis declara `groups` e põe `group` em cada comando. Até 8, agrupe só quando os comandos servem a tarefas bem distintas.
 - **Segredo por flag `type: secret`**, nunca em argumento, variável fixa ou arquivo do repositório. O plugin lê o valor como a página `secrets` descreve.
 - **Ambiente:** o plugin recebe argumentos posicionais, flags em `MB_FLAG_<NOME>` e o contexto em `MB_*`. Não há variável com o nome do comando chamado: em Go, cada comando folha tem o próprio executável.
