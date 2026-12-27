@@ -321,6 +321,11 @@ func Remove(ctx context.Context, e Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	for _, n := range names {
+		if err := refuseOutside(ctx, e, st, n); err != nil {
+			return err
+		}
+	}
 	names = companionsLast(e, st, names)
 	settled := map[string]bool{}
 	for _, n := range names {
@@ -419,6 +424,23 @@ func Remove(ctx context.Context, e Env, args []string) error {
 		}
 	}
 	return t.finish(errs)
+}
+
+// refuseOutside says why a copy this plugin did not install stays. A loose one
+// can be removed after an update records it; a package would only be forgotten.
+func refuseOutside(ctx context.Context, e Env, st store.State, name string) error {
+	sw, listed := e.Svc.Catalog[name]
+	if _, installed := st.Records[name]; installed || !listed {
+		return nil
+	}
+	s := ownState(ctx, e, st, sw)
+	switch {
+	case s.by == "":
+		return nil
+	case s.loose(e, name):
+		return fmt.Errorf("%s was installed outside mb (%s); to remove it with mb, first run: mb software update %s", name, s.outside, name)
+	}
+	return fmt.Errorf("%s was installed outside mb (%s); remove it with the tool that installed it", name, s.outside)
 }
 
 // confirmOriginals names the files that this plugin did not install before they

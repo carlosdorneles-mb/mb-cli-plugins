@@ -71,7 +71,7 @@ const (
 // when nobody did; outside is where a copy this plugin did not install is.
 type state struct {
 	target, version, status, by, outside string
-	pinned                               bool
+	pinned, revoked                      bool
 	companions                           []companion
 }
 
@@ -79,7 +79,7 @@ type state struct {
 // is said to miss a companion: the rest is not its to complete.
 func (s state) label(sw catalog.Software) string {
 	label := s.status
-	if sw.Versions[s.version].Revoked && s.by == "mb" {
+	if s.revoked {
 		label += ", revoked" // update replaces it despite the pin
 	} else if s.pinned {
 		label += ", pinned"
@@ -103,8 +103,8 @@ func (s state) missing() []string {
 	return absentNames(s.companions)
 }
 
-func (s state) color(sw catalog.Software) string {
-	if sw.Versions[s.version].Revoked && s.by == "mb" {
+func (s state) color() string {
+	if s.revoked {
 		return ansiRed
 	}
 	if len(s.missing()) > 0 {
@@ -121,6 +121,11 @@ func (s state) systemPackage() string {
 		return ""
 	}
 	return name
+}
+
+// updatable reports whether an update of name replaces the copy from outside.
+func (s state) updatable(e Env, name string) bool {
+	return s.systemPackage() != "" || s.loose(e, name)
 }
 
 // loose reports whether the copy from outside is plain files in the folder and
@@ -163,13 +168,14 @@ func adoptLoose(ctx context.Context, e Env, names []string) error {
 func unlisted(sw catalog.Software) bool { return sw.Hidden || sw.UpdateOnly }
 
 // outdated leaves out a pinned version, which is behind on purpose, and a
-// downgrade.
+// downgrade, unless the installed version was revoked.
 func (s state) outdated() bool {
-	return s.status == statusOutsideOld || strings.HasPrefix(s.status, "update available")
+	return s.revoked || s.status == statusOutsideOld || strings.HasPrefix(s.status, "update available")
 }
 
 func currentState(ctx context.Context, e Env, st store.State, sw catalog.Software) state {
 	s := ownState(ctx, e, st, sw)
+	s.revoked = e.Svc.RevokedVersion(sw.Name, s.version) != ""
 	s.companions = companionsOf(ctx, e, st, sw, versionHere(e, st, sw))
 	return s
 }

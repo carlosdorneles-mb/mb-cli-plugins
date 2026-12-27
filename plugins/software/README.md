@@ -23,7 +23,7 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
 | `install` (ou `i`) | Instala a versão recomendada. `--version` instala outra versão do catálogo e a **fixa**: `update` deixa de mexer nela (veja [Versão fixada (pin)](#versão-fixada-pin)). Se já existe uma cópia instalada por fora, pergunta antes (veja [Cópia instalada por fora](#cópia-instalada-por-fora)). |
 | `update` (ou `up`) | Atualiza um software, ou todos os que o plugin instalou, para a versão recomendada. Um pacote `.deb` do sistema instalado por fora também pode ser atualizado, pelo nome ou respondendo à pergunta do `update` sem nome (veja [Atualizar uma cópia de fora](#atualizar-uma-cópia-de-fora)). Sem `--force`, quem já está na versão fica como está. Versão revogada é trocada mesmo se estava fixada. |
 | `update --force` | Baixa e reinstala mesmo na versão atual, e também atualiza software fixado, que deixa de ser fixado. |
-| `remove` (ou `rm`, `uninstall`) | Desinstala. O `mb` pede confirmação (`--yes` pula). |
+| `remove` (ou `rm`, `uninstall`) | Desinstala o que o plugin instalou ou assumiu. O `mb` pede confirmação (`--yes` pula). Numa cópia instalada por fora, dá erro e diz como removê-la. |
 
 O `info`, o `install` e o `remove` sem nome abrem uma lista com busca para escolher: o `info` mostra os softwares do `list`, o `install` só os que ainda não estão instalados e o `remove` só os instalados. No `install` e no `remove` dá para marcar vários (veja [Escolher vários](#escolher-vários)). <kbd>Esc</kbd> cancela e sai com `130`. Sem terminal ou com `--no-interactive`, a falta do nome é erro. O `update` sem nome atualiza todos os do plugin (veja [O que o `update` mostra](#o-que-o-update-mostra)).
 
@@ -89,7 +89,7 @@ O `mb software list` aceita estas flags:
 | `--kind` | Mostra só um tipo: `cli` ou `app`. Sem o valor (`--kind`), o `mb` pergunta qual, em terminal. Um `mb` mais antigo, sem essa pergunta, responde com erro de uso (`2`). |
 | `--installed` | Mostra só o que está na máquina, instalado pelo plugin ou por fora. |
 | `--missing` | Mostra só o que falta. |
-| `--outdated` | Mostra só os instalados mais antigos que a recomendada, pelo plugin ou por fora. Versão fixada não entra. |
+| `--outdated` | Mostra só os instalados mais antigos que a recomendada, ou numa versão revogada, pelo plugin ou por fora. Versão fixada só entra se foi revogada. |
 | `--filter` | Abre a lista com busca, também por versão e estado, e mostra o `info` do escolhido. Precisa de terminal. |
 | `--json` | Imprime a lista para scripts (veja [Lista em JSON](#lista-em-json)). |
 
@@ -108,6 +108,7 @@ A coluna `STATUS` mostra o estado:
 | `installed outside mb` | O plugin achou uma cópia instalada de outro jeito (`apt`, `brew`, à mão). A coluna `INSTALLED` traz a versão dela, ou `-` se não der para saber, e o `info` mostra onde ela está (veja [Limites conhecidos](#limites-conhecidos)). |
 | `outdated, installed outside mb` | Essa cópia é mais antiga que a recomendada. O `update <software>` atualiza um [pacote `.deb` do sistema](#atualizar-uma-cópia-de-fora) ou um [comando solto](#comando-solto-em-localbin). Os demais, atualize pela ferramenta que a instalou. O `info` sugere o `update` quando ele serve. |
 | `newer, installed outside mb` | Essa cópia é mais nova que a recomendada. |
+| `installed outside mb, revoked` | A versão dessa cópia foi revogada. Também aparece com `outdated` ou `newer` na frente. O `update <software>` a troca pela recomendada nos mesmos casos da cópia desatualizada, e o `info` o sugere. As demais, troque pela ferramenta que a instalou. |
 | `ok, missing <software>` | O software está instalado pelo plugin, mas falta um complemento dele (veja [Complementos](#complementos)). Também aparece depois de outros estados. |
 | `not installed, hidden` | O software é oculto e só aparece com `--all` enquanto não está instalado. |
 | `not installed, update only` | O plugin só atualiza este software, e a máquina não o tem. Só aparece com `--all`. |

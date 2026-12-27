@@ -98,7 +98,7 @@ func Info(ctx context.Context, e Env, args []string) error {
 		field("Name", sw.Name)
 		field("Description", sw.Description)
 	}
-	field("Status", paint(e.Color, current.color(sw), current.label(sw)))
+	field("Status", paint(e.Color, current.color(), current.label(sw)))
 	field("Installed", have)
 	field("Recommended", orDash(target))
 	field("Homepage", homepage)
@@ -125,8 +125,11 @@ func Info(ctx context.Context, e Env, args []string) error {
 	b.WriteString("\n" + versionTable(sw, host, target, rec.Version, e.Color))
 	next, command := nextStep(name, status, rec, installed)
 	switch {
-	case status == statusOutsideOld && (current.systemPackage() != "" || current.loose(e, name)):
+	case current.by == "outside" && current.outdated() && current.updatable(e, name):
 		next, command = "Update", "mb software update "+name
+		if status == statusOutsideNew {
+			next = "Downgrade"
+		}
 	case sw.UpdateOnly && current.by == "":
 		next, command = "", ""
 	}

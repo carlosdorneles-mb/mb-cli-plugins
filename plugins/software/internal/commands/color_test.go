@@ -61,19 +61,18 @@ func TestList_Color(t *testing.T) {
 
 func TestStateColor(t *testing.T) {
 	t.Parallel()
-	software := catalog.Software{Versions: map[string]catalog.Version{"1": {Revoked: true}, "2": {}}}
 	for _, tt := range []struct {
 		state state
 		want  string
 	}{
 		{state{status: "update available, needs sudo", version: "2", by: "mb"}, ansiCyan},
 		{state{status: "downgrade available", version: "2", by: "mb"}, ansiCyan},
-		{state{status: "update available", version: "1", by: "mb"}, ansiRed},
+		{state{status: "update available", version: "1", by: "mb", revoked: true}, ansiRed},
 		{state{status: statusOutsideOld, version: "2", by: "outside"}, ansiYellow},
 		{state{status: statusGone, version: "2", by: "mb"}, ansiYellow},
 		{state{status: "needs sudo"}, ""},
 	} {
-		if got := tt.state.color(software); got != tt.want {
+		if got := tt.state.color(); got != tt.want {
 			t.Errorf("%q %s = %q, want %q", tt.state.status, tt.state.version, got, tt.want)
 		}
 	}
