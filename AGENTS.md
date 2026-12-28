@@ -27,7 +27,7 @@ Todos chamam o `mb` do `PATH`; `MB=<caminho>` aponta outro binário (`make dev M
 | Alvo | O que faz |
 |---|---|
 | `make` ou `make help` | Lista os alvos, agrupados. Alvo novo leva `## descrição` na linha do alvo; `##@ Grupo` abre um grupo |
-| `make new NAME=<nome> [TEMPLATE=sh\|python\|node\|go]` | `mb plugins new <nome> --dir . --marketplace`: cria `plugins/<nome>/` e acrescenta o plugin ao `marketplace.yaml` |
+| `make new NAME=<nome> [TEMPLATE=sh\|python\|node\|go]` | `mb plugins new <nome> --dir .`: cria `plugins/<nome>/`, já com `AGENTS.md` e `CLAUDE.md`, e acrescenta o plugin ao `marketplace.yaml`. Sem terminal, `TEMPLATE` é obrigatório e a descrição sai genérica |
 | `make dev` | O mesmo que `make link` |
 | `make build` | Compila os plugins com `Makefile` só para esta máquina |
 | `make link` / `make unlink` | Compila (`make build`) e vincula a pasta (`mb plugins marketplace link .`), refazendo o vínculo que já existir; ou desfaz o vínculo |
@@ -52,7 +52,7 @@ Antes de dar uma tarefa como pronta, rode `make validate`. Se mexeu num plugin, 
 - **Grupos na ajuda:** um nível com mais de 8 comandos visíveis declara `groups` e põe `group` em cada comando. Até 8, agrupe só quando os comandos servem a tarefas bem distintas.
 - **Segredo por flag `type: secret`**, nunca em argumento, variável fixa ou arquivo do repositório. O plugin lê o valor como a página `secrets` descreve.
 - **Ambiente:** o plugin recebe argumentos posicionais, flags em `MB_FLAG_<NOME>` e o contexto em `MB_*`. Não há variável com o nome do comando chamado: em Go, cada comando folha tem o próprio executável.
-- **Documentação do plugin** é o `README.md` da pasta: é o que `mb plugins docs <nome>` mostra. Plugin novo troca o texto do modelo e o `description` genérico (`Plugin <nome>`) do `marketplace.yaml`.
+- **Documentação do plugin** é o `README.md` da pasta: é o que `mb plugins docs <nome>` mostra. Plugin novo troca o texto do modelo e o `description` genérico (`Plugin <nome>`) do `manifest.yaml` e do `marketplace.yaml`.
 - **O `README.md` do plugin só tem o que o usuário final precisa** para rodar um comando ou resolver um erro. Limitação que ele percebe fica, contada pelo efeito, sem detalhe de implementação. O resto vai em outro `.md` da pasta do plugin: compilação, testes e decisões do código no `DEVELOPMENT.md`; formato e manutenção de arquivos de dados no `README.md` da pasta deles; regras para agentes no `AGENTS.md`. Não ponha no README link relativo para esses arquivos: ele não abre no terminal. Exemplo: `plugins/software/`.
 - **Exemplos:** `hello` (sh) e `hellogo` (Go) são modelos. Mudanças neles seguem as mesmas regras de versão.
 

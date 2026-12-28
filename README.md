@@ -23,7 +23,7 @@ O `hello` e o `hellogo` têm `hidden: true`: instalam e rodam, mas não aparecem
 make new NAME=<nome> TEMPLATE=<sh|python|node|go>   # sem TEMPLATE, o mb pergunta a linguagem
 ```
 
-É o `mb plugins new <nome> --dir . --marketplace`: cria `plugins/<nome>/` a partir do modelo da linguagem e acrescenta o plugin ao `marketplace.yaml`. Exige o `mb` instalado; os modelos vêm embutidos nele. O plugin nasce na versão `0.1.0`, com um comando `hello` que mostra argumento, flag, autocompletar e `mbkit log`.
+É o `mb plugins new <nome> --dir .`: pergunta o que o plugin faz, cria `plugins/<nome>/` a partir do modelo da linguagem e acrescenta o plugin ao `marketplace.yaml`. Exige o `mb` instalado; os modelos vêm embutidos nele. O plugin nasce na versão `0.1.0`, com um comando `hello` que mostra argumento, flag, autocompletar e `mbkit log`.
 
 Depois:
 
@@ -32,7 +32,7 @@ Depois:
 3. Rode `make validate`.
 4. Escolha a linguagem pelo público: binário Go para um plugin que muita gente vai instalar, sh para uma tarefa simples (página "Escrever plugins", seção "Qual linguagem usar"). Python e Node já saem com `requires` do interpretador.
 
-O `description` no `marketplace.yaml` sai como `Plugin <nome>`: troque por uma frase de verdade.
+Se você deixou a descrição em branco, ela sai como `Plugin <nome>` no `manifest.yaml` e no `marketplace.yaml`: troque nos dois por uma frase de verdade.
 
 ## Desenvolver
 

@@ -18,7 +18,7 @@ help: ## Show this help
 
 new: ## Create a plugin with mb plugins new: make new NAME=<name> [TEMPLATE=sh|python|node|go]
 	@test -n "$(NAME)" || { echo "usage: make new NAME=<name> [TEMPLATE=sh|python|node|go]" >&2; exit 2; }
-	$(MB) plugins new "$(NAME)" $(if $(TEMPLATE),--template "$(TEMPLATE)") --dir . --marketplace
+	$(MB) plugins new "$(NAME)" $(if $(TEMPLATE),--template "$(TEMPLATE)") --dir .
 
 ##@ Develop
 

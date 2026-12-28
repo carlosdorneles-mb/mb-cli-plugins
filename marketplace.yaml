@@ -1,12 +1,6 @@
 name: mb
 description: Mercado Bitcoin plugins for the mb CLI
 plugins:
-  - name: hello
-    source: ./plugins/hello
-    description: Example plugin in sh
-  - name: hellogo
-    source: ./plugins/hellogo
-    description: Example plugin in Go
   - name: software
     source: ./plugins/software
     description: Install and update approved software
