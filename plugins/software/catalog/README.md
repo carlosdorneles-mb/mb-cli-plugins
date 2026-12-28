@@ -1,8 +1,10 @@
 # Catálogo de softwares
 
-Cada arquivo `<pasta>/<software>.yaml` daqui é um software que o `mb software install` oferece. O plugin só lê `*.yaml`: este README não entra no catálogo.
+Cada arquivo `<pasta>/<software>.yaml` daqui é um software que o `mb software install` oferece. O plugin só lê `*.yaml`: os `.md` não entram no catálogo.
 
-Aqui está o passo a passo de manutenção. A tabela completa de campos fica em [Formato do catálogo](../README.md#formato-do-catálogo).
+> O catálogo inicial é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
+
+Aqui está o passo a passo de manutenção. A tabela completa de campos fica em [Formato do catálogo](FORMAT.md).
 
 | Quero | Vá para |
 |---|---|
@@ -10,7 +12,7 @@ Aqui está o passo a passo de manutenção. A tabela completa de campos fica em 
 | Publicar uma versão nova de um software que já existe | [Atualizar a versão](#atualizar-a-versão) |
 | Incluir um software | [Adicionar um software](#adicionar-um-software) |
 | Tirar uma versão ou um software | [Revogar ou remover](#revogar-ou-remover) |
-| Saber o que cada campo do YAML faz | [Formato do catálogo](../README.md#formato-do-catálogo), no README do plugin |
+| Saber o que cada campo do YAML faz | [Formato do catálogo](FORMAT.md) |
 | Limitar um software a um sistema | [Só para Linux ou só para macOS](#só-para-linux-ou-só-para-macos) |
 | Limitar uma versão a certos Ubuntu ou macOS | [Só para algumas versões do Ubuntu ou do macOS](#só-para-algumas-versões-do-ubuntu-ou-do-macos) |
 | Achar o hash oficial | [Onde conferir o hash](#onde-conferir-o-hash) |
@@ -151,7 +153,7 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
 
 3. Salve como `<software>.yaml`, na [pasta](#pastas) do assunto. O nome do arquivo e o campo `name` são iguais: letras minúsculas, números e hífen, sem começar por hífen.
 4. Escreva a `description` em inglês, curta, e o `homepage` com o site oficial: os dois aparecem no `mb software info`.
-5. Ajuste os demais campos conforme o [Formato do catálogo](../README.md#formato-do-catálogo) e preencha `bin` com o caminho do executável **dentro** do pacote. Para descobrir, liste o conteúdo:
+5. Ajuste os demais campos conforme o [Formato do catálogo](FORMAT.md) e preencha `bin` com o caminho do executável **dentro** do pacote. Para descobrir, liste o conteúdo:
 
    ```sh
    tar -tzf pacote.tar.gz
@@ -165,13 +167,13 @@ Quem já instalou recebe a versão nova com `mb software update`, depois de atua
    - `flatpak`: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`), se ele é distribuído por lá.
 7. Preencha, se for o caso:
    - `verify`: confere a versão do que foi baixado. Fica na versão ou, se os formatos mudam entre os sistemas, em cada artefato: `dpkg` no `.deb`, `plist` no `.dmg` e no `.zip` com `app`, `command` no executável que mostra a versão sem abrir janela (exemplo: `databases/dbeaver.yaml`).
-   - `companions`: outros softwares do catálogo de que ele depende (exemplo: `containers/podman-desktop.yaml`). Veja [Declarar complementos](../README.md#declarar-complementos).
-   - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplos: `containers/podman.yaml` e, com script, `api/postman.yaml`). Por padrão, o plugin pergunta antes de rodar; `ask: false` dispensa a pergunta. Veja [Declarar configuração](../README.md#declarar-configuração).
-   - Os dois podem ficar também numa versão ou num artefato, quando mudam entre eles. Veja [Por versão ou por plataforma](../README.md#por-versão-ou-por-plataforma).
+   - `companions`: outros softwares do catálogo de que ele depende (exemplo: `containers/podman-desktop.yaml`). Veja [Declarar complementos](FORMAT.md#declarar-complementos).
+   - `setup`: comandos de configuração antes ou depois de instalar, atualizar e remover (exemplos: `containers/podman.yaml` e, com script, `api/postman.yaml`). Por padrão, o plugin pergunta antes de rodar; `ask: false` dispensa a pergunta. Veja [Declarar configuração](FORMAT.md#declarar-configuração).
+   - Os dois podem ficar também numa versão ou num artefato, quando mudam entre eles. Veja [Por versão ou por plataforma](FORMAT.md#por-versão-ou-por-plataforma).
    - `hidden: true`: é só uma peça de outro e não faz sentido sozinho.
    - `update_only: true`: já vem instalado nas máquinas, e o plugin só deve atualizar. Exige `.deb` de escopo `system`. Veja [Atualizar uma cópia de fora](../README.md#atualizar-uma-cópia-de-fora).
 8. Gere e confira o `sha256` de cada plataforma, como em [Atualizar a versão](#atualizar-a-versão).
-9. Acrescente o nome à lista do início do [README do plugin](../README.md) e, se houver alguma restrição, a [Limites conhecidos](../README.md#limites-conhecidos).
+9. Se houver alguma restrição que afete quem usa, acrescente-a a [Limites conhecidos](../README.md#limites-conhecidos), no README do plugin.
 10. Siga [Validar e publicar](#validar-e-publicar).
 
 Declare só as plataformas que têm download: `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`. Para um software só de Linux ou só de macOS, veja a seção abaixo.
@@ -199,7 +201,7 @@ versions:
 
 Mantenha no arquivo uma versão antiga sem esse limite se quiser atender quem está num sistema anterior: essa pessoa recebe a mais nova compatível. Sem ela, o software não aparece para quem está fora do limite.
 
-Os formatos aceitos e as regras completas estão em [Versão do sistema](../README.md#versão-do-sistema).
+Os formatos aceitos e as regras completas estão em [Versão do sistema](FORMAT.md#versão-do-sistema).
 
 ## Onde conferir o hash
 
@@ -256,7 +258,7 @@ versions:
 
 O resto do bloco continua no arquivo. Apagar a versão em vez de revogar deixa nela quem a fixou.
 
-**Remover um software**: apague o `<software>.yaml` e tire o nome do README do plugin. Isso não desinstala nada: quem já tem continua com ele, sem atualizações, e pode usar `mb software remove <software>`.
+**Remover um software**: apague o `<software>.yaml` e o que o README do plugin diz dele. Isso não desinstala nada: quem já tem continua com ele, sem atualizações, e pode usar `mb software remove <software>`.
 
 ## Validar e publicar
 

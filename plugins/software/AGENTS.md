@@ -2,7 +2,7 @@
 
 Guia para agentes de IA que mexem no plugin `software`. As regras do repositório estão no [`AGENTS.md` da raiz](../../AGENTS.md) e valem aqui também. Este arquivo traz só o que é próprio do plugin.
 
-O comportamento para quem usa está no [`README.md`](README.md), e como mexer no catálogo, no [`catalog/README.md`](catalog/README.md). Na dúvida sobre uma regra, consulte essas páginas.
+O comportamento para quem usa está no [`README.md`](README.md), e como mexer no catálogo, no [`catalog/README.md`](catalog/README.md), e as decisões do código, no [`DEVELOPMENT.md`](DEVELOPMENT.md). Na dúvida sobre uma regra, consulte essas páginas.
 
 ## Visão geral
 
@@ -72,8 +72,17 @@ HOME="$T" PATH="$T/fake:$PATH" MB_PLUGIN_DIR="$PWD" MB_PLUGIN_DATA="$T/data" \
 - Só downloads oficiais, por `https` e com a versão no endereço. Confira o `sha256` com o que o fabricante publica; o hash do seu próprio download não basta.
 - Os YAMLs passam por homologação. Não acrescente software nem troque versão sem pedido.
 - `setup` roda comandos na máquina das pessoas, inclusive sem pergunta (`--yes`, sem terminal ou `ask: false`): o mínimo necessário, com `after_remove` para desfazer o que criou.
-- Campo novo no formato: struct e validação em `internal/catalog`, teste, e a tabela de [Formato do catálogo](README.md#formato-do-catálogo).
+- Campo novo no formato: struct e validação em `internal/catalog`, teste, e a tabela de [Formato do catálogo](catalog/FORMAT.md).
 
 ## Documentação
 
-Mudou comando, flag, estado do `list`, campo do catálogo ou limite conhecido: atualize o `README.md` na mesma mudança. Ele é o que `mb plugins docs software` mostra.
+Atualize na mesma mudança o arquivo de quem precisa saber:
+
+| Arquivo | Para quem | O que vai nele |
+|---|---|---|
+| `README.md` | Quem usa: é o que `mb plugins docs software` mostra | Comando, flag, estado do `list`, JSON e limite que afeta quem usa |
+| `catalog/README.md` | Quem mantém o catálogo | Passo a passo: adicionar, atualizar e revogar |
+| `catalog/FORMAT.md` | Quem mantém o catálogo | Campos do YAML e as regras deles |
+| `DEVELOPMENT.md` | Quem mexe no código | Compilação, arquivos internos e decisões de segurança |
+
+O `README.md` não leva campo do YAML, detalhe de implementação nem link relativo para os outros arquivos: no terminal, ele não abre.

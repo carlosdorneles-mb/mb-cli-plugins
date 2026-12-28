@@ -1,10 +1,8 @@
 # software
 
-Instala e atualiza os softwares aprovados pela empresa, no Ubuntu e no macOS. É o texto que `mb plugins docs software` mostra.
+Instala e atualiza os softwares aprovados pela empresa, no Ubuntu e no macOS. O `mb software list` mostra quais são.
 
-Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `https` fixado no catálogo, confere o `sha256` e instala na pasta da própria pessoa, sem `sudo`. Só um software, ou um artefato dele, declarado com `scope: system` pede administrador.
-
-> O catálogo inicial (`1password`, `bruno`, `claude-code`, `claude-desktop`, `containerd`, `dbeaver`, `docker-cli`, `docker-desktop`, `docker-engine`, `flameshot`, `github-cli`, `goenv`, `google-chrome`, `jetbrains-toolbox`, `jq`, `mockoon`, `mysql`, `nvm`, `podman`, `podman-desktop`, `poetry`, `postman`, `psql`, `pyenv`, `redis-cli`, `snyk`, `uv`, `vscode`) é uma proposta, pendente de aprovação de quem homologa. Troque ou apague os itens antes de divulgar o plugin.
+Cada software é instalado na sua pasta pessoal, sem `sudo`. Só os de escopo `system`, instalados para todos na máquina, pedem administrador.
 
 ## Uso
 
@@ -14,7 +12,7 @@ Só entra no catálogo o que alguém homologou: o plugin baixa de endereço `htt
     mb software update [software] [--force] [--with-setup | --without-setup]
     mb software remove [software] [--with-companions] [--with-setup | --without-setup] [--yes]
 
-`mb soft` é o mesmo que `mb software`: `mb soft install jq`. Exige um `mb` que aceite alias de plugin; um mais antigo recusa o plugin com `unknown field "aliases"`.
+`mb soft` é o mesmo que `mb software`: `mb soft install jq`.
 
 | Comando | O que faz |
 |---|---|
@@ -86,7 +84,7 @@ O `mb software list` aceita estas flags:
 | Flag | O que faz |
 |---|---|
 | `--all` | Inclui os softwares sem versão para esta máquina (`unavailable`), os ocultos (`hidden`) e os que o plugin só atualiza e não estão na máquina (`update only`). |
-| `--kind` | Mostra só um tipo: `cli` ou `app`. Sem o valor (`--kind`), o `mb` pergunta qual, em terminal. Um `mb` mais antigo, sem essa pergunta, responde com erro de uso (`2`). |
+| `--kind` | Mostra só um tipo: `cli` ou `app`. Sem o valor (`--kind`), o `mb` pergunta qual, em terminal. |
 | `--installed` | Mostra só o que está na máquina, instalado pelo plugin ou por fora. |
 | `--missing` | Mostra só o que falta. |
 | `--outdated` | Mostra só os instalados mais antigos que a recomendada, ou numa versão revogada, pelo plugin ou por fora. Versão fixada só entra se foi revogada. |
@@ -129,44 +127,6 @@ Em terminal, a cor separa os estados:
 | Sem cor | `not installed`, `needs sudo`, `installed outside mb` e `newer, installed outside mb` |
 
 Na coluna `INSTALLED`, a versão de uma cópia instalada por fora sai apagada, para separar do que o plugin instalou. Em pipe ou com `NO_COLOR`, tudo sai sem cor. Em terminal que aceita links, o nome abre o site do software.
-
-## Lista em JSON
-
-`mb software list --json` imprime um array, com um objeto por software (`[]` se não sobrar nenhum):
-
-| Campo | Valor |
-|---|---|
-| `name`, `description`, `kind`, `homepage` | Os do catálogo. `homepage` é `null` se não houver. Num software que saiu do catálogo, `description`, `kind` e `recommended` vêm vazios (`""`). |
-| `recommended` | A versão recomendada para esta máquina. |
-| `version` | A versão instalada, ou `null` se não está instalado ou se a versão não é conhecida. |
-| `installed_by` | `mb` (este plugin), `outside` (de outro jeito) ou `null` (não instalado). Use este campo, e não o `version`, para saber se está instalado. |
-| `location` | Onde está a cópia instalada por fora; `null` nos demais. |
-| `pinned` | `true` se a versão está fixada. |
-| `outdated` | `true` se entra no `--outdated`. |
-| `hidden` | `true` se o software é oculto. |
-| `update_only` | `true` se o plugin só atualiza o software, sem instalar. |
-| `companions` | Os complementos: um array de `{"name", "installed"}`, vazio se não houver. |
-| `status` | O texto da coluna `STATUS`, para mostrar a uma pessoa. Pode mudar de redação: em script, use os outros campos. |
-
-```sh
-mb software list --outdated --json | mbkit json query -r '.[].name'
-```
-
-## Info em JSON
-
-`mb software info <software> --json` imprime um objeto com os mesmos campos de um item da [lista em JSON](#lista-em-json), mais estes:
-
-| Campo | Valor |
-|---|---|
-| `scope` | `user` ou `system`, na versão recomendada. |
-| `source` | De onde vem a versão recomendada (`github`, `url`, `apt`, `brew` ou `uv`); `""` se nenhuma serve para esta máquina. |
-| `versions` | As versões do catálogo, da mais antiga para a mais nova: um array de `{"version", "source", "recommended", "installed", "revoked", "unsupported"}`. `installed` marca a que o plugin registrou, e `unsupported` traz o motivo de a versão não servir para esta máquina, ou `null`. |
-
-Com `--json`, o nome é obrigatório: sem ele, sai com `1`, sem abrir a lista.
-
-```sh
-mb software info jq --json | mbkit json query -r '.versions[] | select(.unsupported == null) | .version'
-```
 
 ## Cópia instalada por fora
 
@@ -233,7 +193,7 @@ Só vale quando todas estas condições são verdadeiras:
 
 - Os comandos do software em `~/.local/bin` são arquivos comuns. Um link pertence a outro instalador, como o do `jetbrains-toolbox` ou o `pipx`, e fica como está. A exceção é o software com [pasta compartilhada](#pasta-compartilhada-com-o-instalador-oficial), como o `claude-code`.
 - O arquivo responde com a versão dele.
-- O catálogo instala o software por download (`source: github` ou `url`), na sua pasta pessoal. O `poetry`, que vem pelo `uv`, fica de fora.
+- O catálogo instala o software por download, na sua pasta pessoal. O `poetry`, que vem pelo `uv`, fica de fora.
 
 Depois que o plugin trocar os arquivos, atualize só por ele. Um atualizador próprio, como o `uv self update`, pode escrever por cima dos links, e a próxima instalação para e pede para mover o arquivo.
 
@@ -355,7 +315,7 @@ Run it?
 | <kbd>Esc</kbd> | Cancela, sem mudar nada. |
 
 - Um comando longo, como um script, não aparece na pergunta: ela traz a descrição e indica o `mb software info <software>`, que mostra o texto inteiro.
-- O catálogo pode dispensar a pergunta de um software (`ask: false`). Os comandos rodam direto, e o `--without-setup` continua valendo.
+- O catálogo pode dispensar a pergunta de um software. Os comandos rodam direto, e o `--without-setup` continua valendo.
 - A pergunta vem antes de qualquer download ou mudança. Só no `update <software>` com complementos ela vem na vez de cada um.
 - Se um comando **anterior** falha, o software não é instalado, atualizado nem removido. Se um **posterior** falha, a operação não é desfeita. Nos dois casos, o comando sai com `1`; no segundo, a mensagem traz o que falta rodar.
 - O `mb software info <software>` mostra os comandos em `Setup`, para rodar à mão quando quiser.
@@ -380,333 +340,124 @@ Fixar é escolher uma versão e ficar nela: o `update` pula o software até voc�
 
 ## Onde instala
 
-Tudo na pasta da pessoa, sem `sudo`:
+Na sua pasta pessoal, menos os de escopo `system`:
 
 | O quê | Onde |
 |---|---|
 | Arquivos de cada versão | `~/.local/opt/<software>/<versão>/` |
-| Arquivos de cada versão, com `versions_dir` no catálogo | `~/.local/share/claude/versions/<versão>`, no caso do `claude-code` |
+| Arquivos de cada versão do `claude-code` | `~/.local/share/claude/versions/<versão>` |
 | Comandos (links) | `~/.local/bin/<comando>` |
 | Apps do macOS (`.dmg`, ou `.zip` com `app`) | `~/Applications/<App>.app` |
 | Atalhos de app Linux (`.desktop`) | `~/.local/share/applications/<software>-<arquivo>.desktop` |
 | Atalho e ícone criados por [comando de configuração](#comandos-de-configuração) | `~/.local/share/applications/<software>.desktop` e `~/.local/share/icons/` |
-| Carga dos softwares com `init` | `shell/<software>.sh` e `init.sh` na pasta de dados do plugin (`MB_PLUGIN_DATA`) |
-| Estado (o que foi instalado, versão, fixada ou não) | `state.json` na pasta de dados do plugin (`MB_PLUGIN_DATA`) |
 
 - Garanta que `~/.local/bin` está no `PATH`.
 - Depois de uma atualização, a versão anterior fica guardada ao lado e as mais antigas são apagadas.
 - `~/.local/opt` e `~/Applications` precisam estar no mesmo sistema de arquivos: o app do `.dmg` ou do `.zip` é movido, não copiado.
-- Nome de comando que já existe em `~/.local/bin` e não é de um software deste plugin não é sobrescrito: a instalação para antes de baixar. As exceções são o [comando solto](#comando-solto-em-localbin) do próprio software e o link para a [pasta compartilhada](#pasta-compartilhada-com-o-instalador-oficial) dele. Sem registro do software no estado, nem um link que aponta para `~/.local/opt/<software>` conta como do plugin.
+- Nome de comando que já existe em `~/.local/bin` e não é de um software deste plugin não é sobrescrito: a instalação para antes de baixar. As exceções são o [comando solto](#comando-solto-em-localbin) do próprio software e o link para a [pasta compartilhada](#pasta-compartilhada-com-o-instalador-oficial) dele.
 - Uma pasta `~/.local/opt/<software>` com conteúdo, de um software que o plugin não registrou (por exemplo, uma instalação feita à mão), não é tocada: a instalação para antes de baixar e pede para mover a pasta.
 - Um `.app` que já está em `~/Applications` e não foi instalado por este plugin não é substituído.
-- Um atalho `.desktop` com o nome que o pacote criaria, mas que não está no registro do software, não é sobrescrito. Os nomes vêm do próprio `.deb`, então essa recusa acontece depois do download, antes de qualquer mudança.
+- Um atalho `.desktop` com o nome que o pacote criaria, mas que não está no registro do software, não é sobrescrito.
 
 ## Segurança
 
-- Todo download de `github` ou `url` exige `sha256`, e o arquivo é conferido antes de qualquer outra coisa tocar nele; divergência cancela a instalação. O `verify` é só uma conferência a mais: ele lê o que o arquivo diz de si mesmo (e o `verify: command` chega a executá-lo), então não prova quem o fez. `apt` e `brew` não levam `sha256` porque têm integridade própria e assinada (o índice do apt, o `sha256` das bottles do brew). `uv` também não leva: o pacote vem do PyPI, ou do índice que a pessoa definiu em `UV_DEFAULT_INDEX` ou `UV_INDEX_URL` (um mirror, por exemplo), e o `uv` confere os hashes que o índice publica, mas nada no catálogo fixa esses hashes nem as dependências do pacote. É uma confiança nesse índice, decidida para ferramentas Python sem binário próprio.
-- Escopo `system` (`.deb` ou `.pkg` instalado para todos, com `sudo`) segue a mesma regra. Sem `scope` no catálogo, vale `user`.
-- Só `https`, inclusive nos redirecionamentos.
-- O download vai para uma pasta privada em `/tmp/mb-software-*` (modo `0700`) e ela é apagada ao fim: com sucesso, erro, Ctrl+C ou terminal fechado (`SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT`).
-- Instalar é tudo ou nada: falha deixa a versão anterior como estava.
-- O `.deb` de escopo `user` é extraído na pasta da pessoa (`dpkg-deb -x`), sem `dpkg -i` e sem `sudo`. O `bin` do catálogo precisa apontar para o arquivo real: link absoluto do pacote é recusado.
-- `setup` pode rodar qualquer programa da máquina, com as permissões da pessoa. A pergunta diz o que ele faz e mostra o comando, se couber numa linha; o texto inteiro fica no `mb software info`. Com `--yes`, sem terminal ou com `ask: false` no catálogo, ele roda sem pergunta. A proteção é a revisão do catálogo no PR e o `mb`, que recusa rodar um plugin instalado com arquivo alterado (não vale para uma pasta vinculada com `make link`). Veja [Declarar configuração](#declarar-configuração).
-- `verify` roda um comando fixo do plugin (a versão do binário, `dpkg-deb -f`, `brew list`, `defaults read`). O catálogo só escolhe o tipo e os argumentos do `--version`.
-- Versão com `revoked: true` não instala e é trocada no próximo `update`.
-
-### Confirmação
-
-- Só o `remove` é `destructive` no manifest, então só ele passa pela confirmação do `mb` (`--yes` pula). O que é escolhido na lista passa por uma segunda, com os nomes (veja [Escolher vários](#escolher-vários)).
-- O `update --force` não pede confirmação, e isso é um desvio deliberado da especificação, que pedia confirmação também para `--force`. O `destructive` do `mb` vale por comando, não por flag, e a decisão foi não criar um comando à parte. O `--force` reinstala a versão recomendada (aprovada) de cada software e tira a fixação de quem estava fixado; não apaga dado da pessoa.
-
-## Como homologar um software
-
-1. Escolha uma versão e um download oficial do fabricante (release do GitHub ou domínio do próprio fabricante), por `https`.
-2. Para cada arquivo (cada plataforma), gere o hash pelo próprio plugin, que baixa como o `install` baixa:
-
-       make catalog-hash URL=https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-amd64
-
-   Saída: `<sha256>  <url>`. Na raiz do repositório o mesmo alvo existe e delega para o plugin.
-3. Confira o hash contra o que o fabricante publica (`checksums.txt`, `sha256sum.txt`, arquivo `.sha256` ou o `digest` do asset no GitHub). Se não bater, pare e investigue. Se o fabricante não publica nada para conferir, registre isso na revisão do PR.
-4. Crie `catalog/<pasta>/<software>.yaml` (o nome do arquivo é igual ao campo `name`) ou acrescente a versão nova em `versions` e mude `recommended`. Para tirar uma versão de circulação, marque `revoked: true`; ela não pode ser a recomendada. Não apague a versão do arquivo por motivo de segurança: quem a fixou continuaria nela, porque o `update` só ignora a fixação de versão revogada.
-5. Rode `make catalog-check` na pasta do plugin (o teste `TestShippedCatalogIsValid` valida a pasta `catalog/` inteira) e `make validate` na raiz. O `make release`, que o CI roda antes de criar a tag, roda o `catalog-check` primeiro: um catálogo inválido nunca chega a uma tag.
-6. Suba o `version` em `manifest.yaml`: toda mudança em qualquer arquivo do plugin, catálogo incluso, sobe a versão; o `make validate` falha sem isso.
-7. Instale numa máquina de teste (`HOME` e `MB_PLUGIN_DATA` temporários servem) com `mb software install <software>` e `mb software remove <software>`.
-
-## Formato do catálogo
-
-Um arquivo `catalog/<pasta>/<software>.yaml` por software. A pasta só organiza os arquivos (veja [Pastas](catalog/README.md#pastas)): o nome do software é único no catálogo todo. Campo desconhecido é erro.
-
-```yaml
-name: jq                         # igual ao nome do arquivo; minúsculas, números e hífen
-description: Command-line JSON processor
-homepage: https://jqlang.org     # opcional: site oficial, em https
-kind: cli                        # cli ou app
-scope: user                      # user (padrão) ou system; um artefato pode trocar o seu
-recommended: 1.8.2               # versão que install e update usam; existe e não é revoked; um artefato pode trocar a da sua plataforma
-versions:
-  1.8.2:
-    source: github               # github, url, apt, brew ou uv
-    revoked: false
-    verify:                      # opcional: conferência a mais, depois do sha256
-      type: command              # command, dpkg, brew ou plist
-      bin: jq                    # command: executável (nome ou caminho de um bin)
-      args: [--version]          # command: padrão --version
-    artifacts:                   # github e url: um por plataforma (GOOS/GOARCH)
-      linux/amd64:
-        url: https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-amd64
-        sha256: b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f
-        format: binary           # binary, tar.gz, zip, deb, dmg ou pkg
-        bin: [jq]                # executáveis a linkar em ~/.local/bin
-      darwin/arm64:
-        url: https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-macos-arm64
-        sha256: 2d75340ba57a4b4b4c8708a21c2dc8e958a48aaa8bba13b27f77f6e4c0eca07e
-        format: binary
-        bin: [jq]
-```
-
-| Campo | Regra |
-|---|---|
-| `source: github` ou `url` | Exige `artifacts`. Cada artefato tem `url` (`https`), `format` e `sha256`; o `verify` da versão não substitui o `sha256`. |
-| `sha256` | 64 caracteres hexadecimais minúsculos, como o `sha256sum` imprime. |
-| Chave do artefato | `linux/amd64`, `linux/arm64`, `darwin/amd64` ou `darwin/arm64`. |
-| `os` | Opcional, na versão: limita às versões do sistema indicadas (`ubuntu: ">=24.04"`, `macos: ">=14"`). Veja [Versão do sistema](#versão-do-sistema). |
-| `source: apt` | Exige `package`. Para `kind: cli`, exige `bin` na versão. Não leva `artifacts`. |
-| `source: brew` | Exige `formula`. Não linka nada: o brew é dono dos arquivos. |
-| `source: uv` | Exige `package` (nome do projeto no PyPI) e `bin` na versão, cada um só o nome do comando. Não leva `sha256` nem `artifacts`; só `kind: cli` e escopo `user`. O plugin roda `uv venv --managed-python --relocatable` e `uv pip install <package>==<versão>` (os dois com `--no-config`) numa pasta da versão. Usa o `uv` do `PATH` ou, se não houver, o que o plugin instalou. Declare `companions: [uv]`, para o `install` oferecê-lo. |
-| `init` | Para ferramenta que é função de shell, sem binário (o `nvm`): o caminho, dentro do pacote, do script que o shell carrega (`nvm-0.42.0/nvm.sh`). Se um artefato tem, todos os artefatos de todas as versões do software também precisam ter. Exige `kind: cli`, `source: github` ou `url`, escopo `user` e `format: tar.gz` ou `zip`. |
-| `env` | Só com `init`, na versão: variáveis definidas antes do `init`, se a pessoa ainda não as definiu. Valor é um caminho simples, que pode começar com `~/` (`NVM_DIR: ~/.nvm`). |
-| `env_links` | Só com `init`, no artefato: arquivos do pacote que a ferramenta procura na pasta de uma variável de `env` (`NVM_DIR: [nvm-0.42.0/nvm-exec, nvm-0.42.0/nvm.sh]`). Os links são criados quando o shell carrega; arquivo ou link da própria pessoa não é tocado. |
-| `bin` | Caminhos relativos dentro do pacote (sem `/` no início, sem `..`, sem `\`); cada um vira um link com o nome-base, que não pode se repetir. Em `format: binary` é exatamente um e o arquivo é salvo com esse nome. Em `apt`, fica na versão; nas demais fontes, no artefato. Não vale para `dmg` nem para `zip` com `app`. |
-| `app` | O nome do `.app` sem a extensão. Obrigatório para `kind: app` com `format: dmg`. Num `format: zip` (só `darwin/*`), faz o plugin mover `<app>.app`, da raiz do zip, para `~/Applications`; aí o artefato não leva `bin`. Não vale para os outros formatos. |
-| `inner` | Só com `format: deb`: o caminho do `.deb` dentro do `.zip` que a `url` baixa (`flameshot-15.0.0-1.ubuntu-24.04.amd64.deb`), para release que só o publica zipado. O `sha256` é o do `.zip`, conferido antes de abrir. |
-| `scope` | `user` (padrão) ou `system`, no software. Num artefato, vale só para aquela plataforma e vence o do software. `system` só aceita `format: deb` ou `pkg`. |
-| `homepage` | Opcional: o site oficial, em `https`. Aparece no `info` e vira o link do nome no `list`. |
-| `version_command` | Opcional: o comando e os argumentos que mostram a versão de uma cópia instalada por fora (`[code, --version]`). Só para software sem `verify.type: command`, que já serve para isso. O comando tem de responder sem abrir janela. Com `init`, o plugin carrega o script num `bash` separado e chama a função ali (`[nvm, --version]`). |
-| `flatpak` | Opcional: o ID do app no Flatpak (`io.dbeaver.DBeaverCommunity`). Serve só para reconhecer uma cópia instalada por ele; o plugin não instala por Flatpak. |
-| `versions_dir` | Opcional: a pasta em que o instalador oficial guarda cada versão como um arquivo com o nome dela (`~/.local/share/claude/versions`). O plugin instala ali, no lugar de `~/.local/opt`, e assume a cópia que o instalador oficial deixou. Fica dois ou mais níveis abaixo de `~/.local/share/`. Exige `format: binary`, escopo `user` e versões em números (`1.2.3`). Veja [Pasta compartilhada](#pasta-compartilhada-com-o-instalador-oficial). |
-| `companions` | Opcional: nomes de outros softwares do catálogo de que este depende para funcionar (`[podman]`). Pode ficar no software, na versão ou no artefato. Veja [Declarar complementos](#declarar-complementos). |
-| `setup` | Opcional: comandos de configuração, antes ou depois de instalar, atualizar e remover. Pode ficar no software, na versão ou no artefato. Veja [Declarar configuração](#declarar-configuração). |
-| `upstream` | Opcional, só para quem mantém o catálogo: onde o fabricante publica as versões do `.deb`. Leva `apt` (endereço `https` do índice `Packages`, sem compressão, do Ubuntu da versão `recommended`) e `package` (nome do pacote). Quem lê é o `make catalog-outdated`; o plugin ignora. |
-| `hidden` | Opcional: `true` tira o software do `list`, das listas de escolha e do <kbd>Tab</kbd> enquanto ele não está instalado. Os comandos continuam aceitando o nome, então não serve para impedir a instalação: para isso, use `revoked`. |
-| `update_only` | Opcional: `true` para um software que já vem nas máquinas. O `update <software>` atualiza a cópia que existe, e o `install` recusa. Ele fica fora do `list` de quem não o tem. Todos os artefatos têm de ser `.deb` de escopo `system`, e ele não pode ser complemento de outro. |
-| `recommended` | No software, a versão recomendada (obrigatório). Num artefato, `recommended: true` torna aquela versão a recomendada só naquela plataforma, no lugar da do software, mesmo sendo mais nova que ela. No máximo uma versão por plataforma, e não pode ser `revoked`. |
-| `format: pkg` | Só com `scope: system`. |
-| `verify` | Opcional: confere se o arquivo baixado é mesmo a versão do catálogo; se não for, a instalação é cancelada. Pode ficar na versão ou no artefato, e o do artefato vence. Use no artefato quando os formatos mudam entre os sistemas (`dpkg` no `.deb`, `plist` no `.dmg`). Não confunda com `version_command`, que lê a versão de uma cópia instalada por fora e nunca cancela nada. |
-| `verify.type: command` | Roda o executável de `bin` com `args` (padrão `--version`) e compara a versão. O comando tem de responder sem abrir janela. Só escopo `user`. |
-| `verify.type: dpkg` | Compara o campo `Version` do `.deb` com a versão do catálogo (só `deb`). A revisão do pacote pode sobrar (`4.99.0-245822` vale para `4.99.0`) e a época do Debian é ignorada (`6:8.12.2` vale para `8.12.2`). |
-| `verify.type: plist` | Lê `CFBundleShortVersionString` do `.app` (`dmg`, ou `zip` com `app`). |
-| `verify.type: brew` | Confere `brew list --versions` (só `brew`, é o padrão dele). |
-
-### Versão do sistema
-
-O campo `os` diz em que versões do Ubuntu e do macOS aquela versão do software instala:
-
-```yaml
-recommended: 2.0.0
-versions:
-  2.0.0:
-    source: github
-    os:
-      ubuntu: ">=24.04"
-      macos: ">=14"
-    # ...
-  1.9.0:                         # para quem está no Ubuntu 22.04
-    source: github
-    # ...
-```
-
-| Limite | Aceita |
-|---|---|
-| `">=24.04"` | 24.04 ou mais novo |
-| `"<26"` | antes do 26 |
-| `">=22.04, <25"` | as duas condições juntas |
-| `"24"` | só a série 24 (24.04, 24.10) |
-| `"24.04"` | só o 24.04 |
-
-- As chaves são `ubuntu` e `macos`. Um limite só de `macos` não restringe o Linux, e vice-versa. Com limite de `ubuntu`, outras distribuições (Debian, Mint) ficam de fora.
-- `install` e `update` usam a `recommended` do artefato da plataforma, se houver, ou a do software. Se ela não serve para a máquina, por causa do `os` ou por falta de download, usam a versão **mais nova compatível abaixo dela**. Versão mais nova que a `recommended` nunca é escolhida sozinha.
-- Depois que a pessoa atualiza o sistema, o próximo `update` passa para a versão que ficou compatível.
-- `install --version` de uma versão incompatível é recusado antes do download, com o motivo.
-- Sem nenhuma versão compatível, o software some do `list` (`--all` mostra) e o `update` pula quem já o tem instalado.
-- Se o plugin não consegue ler a versão do sistema, versões com limite para ele não instalam.
-
-### Declarar complementos
-
-```yaml
-name: podman-desktop
-companions: [podman]
-```
-
-- Use quando o software não funciona, ou perde a função principal, sem o outro. Para uma simples sugestão, prefira a documentação.
-- Cada nome precisa existir no catálogo, sem repetição. Um complemento não pode ter complementos.
-- A versão instalada do complemento é a recomendada dele. Não dá para pedir outra.
-- Um complemento sem versão para a máquina é ignorado: não há pergunta, e o principal é instalado.
-- Se o complemento não faz sentido sozinho, marque-o com `hidden: true`.
-
-### Declarar configuração
-
-```yaml
-name: podman
-setup:
-  after_install:
-    - run: [/opt/podman/bin/podman, machine, init, --now]
-      description: Create and start the virtual machine that runs the containers
-      os: macos
-```
-
-| Momento | Quando roda | Comandos do catálogo que já existem |
-|---|---|---|
-| `before_install` | Antes da primeira instalação, com os complementos já instalados. | Só os dos complementos. |
-| `after_install` | Depois da primeira instalação. | Os do software e os dos complementos. |
-| `before_update` | Antes de trocar de versão. | Os do software (versão antiga) e os dos complementos. |
-| `after_update` | Depois de trocar de versão. | Os do software (versão nova) e os dos complementos. |
-| `before_remove` | Antes de remover. | Os do software e os dos complementos. |
-| `after_remove` | Depois de remover, com os complementos ainda instalados. | Só os dos complementos. |
-
-Ao lado dos momentos, `ask` diz se o plugin pergunta antes de rodar:
-
-```yaml
-setup:
-  ask: false            # padrão: true, sempre pergunta
-  after_install:
-    - run: [tool, init]
-      description: Create the default settings
-```
-
-Use `ask: false` só para o que faz parte da instalação e a pessoa não teria por que recusar, como um atalho no menu. Para baixar algo grande, criar máquina virtual ou apagar dados, deixe a pergunta.
-
-Cada passo tem:
-
-| Campo | Regra |
-|---|---|
-| `run` | Obrigatório: o comando e os argumentos, em lista. Não passa por um shell: `\|`, `&&`, `$VAR` e `~` só funcionam com `[sh, -c, ...]`. |
-| `description` | Obrigatório: o que o comando faz, em inglês e numa linha. Aparece na pergunta. |
-| `os` | Opcional: `linux` ou `macos`. Sem ele, vale para os dois. |
-
-- **Qualquer programa da máquina:** um comando do software, de um complemento ou do sistema (`sh`, `git`, `open`). O plugin não confere antes se o do sistema existe: se faltar, o passo falha.
-- **Comando de outro software do catálogo** só se ele for complemento, e o do próprio software só enquanto está instalado (tabela acima). O `make catalog-check` recusa os demais casos.
-- **Nome ou caminho completo.** Caminho completo pede `os`, e caminho relativo é recusado. Use o caminho quando o instalador põe o comando numa pasta que o terminal atual ainda não tem no `PATH`, como o `.pkg` do `podman`.
-- **Script:** use `[sh, -c, ...]` com o texto em bloco `>-`, que vira uma linha só, e comece com `set -e`. Para achar a pasta do app, siga o link: `readlink -f "$HOME/.local/bin/<comando>"`. Ela muda a cada versão: não a grave em nenhum arquivo.
-- **O que o `setup` cria, o `setup` apaga.** O `remove` não conhece esses arquivos: declare o `after_remove`. Exemplo completo, de atalho no menu: `api/postman.yaml`.
-- Os passos de um momento rodam em ordem e param na primeira falha.
-- Software com `init` é uma função de shell: o `setup` não consegue rodá-lo.
-- `before_remove` que apaga dados da pessoa precisa dizer isso na `description`.
-- Evite `sudo` e editar o `~/.zshrc`: prefira escrever a instrução em [Limites conhecidos](#limites-conhecidos).
-
-### Por versão ou por plataforma
-
-`companions` e `setup` podem ficar no software, na versão ou no artefato. Vale o mais específico: artefato, depois versão, depois software.
-
-```yaml
-companions: [podman]             # vale para tudo, menos onde houver outro
-versions:
-  2.0.0:
-    source: github
-    companions: [podman, jq]     # só na 2.0.0
-    artifacts:
-      linux/amd64:
-        # ...                    # usa o da versão: podman e jq
-      darwin/arm64:
-        # ...
-        companions: []           # nenhum
-```
-
-- **Substitui, não soma.** O campo mais específico troca o outro inteiro. Um `setup` no artefato só com `after_install` não herda o `before_remove` do software: repita o que ainda vale.
-- **Vazio desliga:** `companions: []` ou `setup: {}`.
-- Os dois campos são independentes: trocar um não muda o outro.
-- O `install` e o `update` usam o que a versão nova declara; o `remove`, o que a versão instalada declara. Se ela saiu do catálogo, vale o do software.
-- Se a versão nova deixa de ter um complemento, ele continua instalado, e o `remove` do principal não o oferece mais. Para tirá-lo, remova-o pelo nome.
-- `apt`, `brew` e `uv` não têm artefatos: use o software ou a versão.
-- Para mudar só o comando entre Linux e macOS, o campo `os` do passo é mais curto que um `setup` por artefato.
-
-Exemplo de app Linux como `.deb` em espaço de usuário, com atalho no menu:
-
-```yaml
-name: bruno
-description: Open-source API client
-homepage: https://www.usebruno.com
-kind: app
-recommended: 4.4.0
-versions:
-  4.4.0:
-    source: github
-    verify:
-      type: dpkg
-    artifacts:
-      linux/amd64:
-        url: https://github.com/usebruno/bruno/releases/download/v4.4.0/bruno_4.4.0_amd64_linux.deb
-        sha256: 5d9e05b4fd2c4ecfbf24fc4280622d4c3a17db22c5ab709eea8ab13db46cf2a0
-        format: deb
-        bin: [opt/Bruno/bruno]
-```
-
-Do `.deb` de usuário, o plugin copia `usr/share/applications/*.desktop` para `~/.local/share/applications`, apontando `Exec=` (também depois de `env VAR=valor`), `Path=` e `Icon=` que começam com `/usr/` ou `/opt/` para a pasta da versão. `TryExec=` não é reescrito.
+- Todo download é por `https`. O de um arquivo do fabricante é conferido com o `sha256` do catálogo antes de qualquer uso; se não bater, a instalação é cancelada. O que vem por `apt`, `brew` ou `uv` é conferido pela própria ferramenta.
+- Instalar é tudo ou nada: uma falha deixa a versão anterior como estava, e o download temporário é apagado.
+- Os [comandos de configuração](#comandos-de-configuração) rodam com as suas permissões. Com `--yes`, sem terminal, ou quando o catálogo dispensa a pergunta, rodam sem perguntar. O `mb software info <software>` mostra o texto inteiro, e `--without-setup` os desliga.
+- Versão revogada não instala e é trocada no próximo `update`, mesmo fixada.
+- O `remove` pede confirmação (`--yes` pula).
 
 ## Limites conhecidos
 
-- **`bin` de `deb` e `apt`:** aponte para o arquivo real. Um link absoluto do pacote (por exemplo `usr/bin/code`, que aponta para `/usr/share/code/code`) é recusado.
-- **`apt`:** só oferece as versões que o repositório da máquina tem; `--version` de outra não instala. Versão com época do Debian (`1:2.3`) não é suportada.
-- **`installed outside mb`:** é um indício. O plugin procura no `PATH` o comando com o nome exato do `bin` (o `postman`, do Postman CLI, não conta como o app `Postman`), o `.app` em `/Applications` e `~/Applications`, a pasta da ferramenta com `init` (`~/.nvm`) e, no escopo `system` do Linux, o pacote do `dpkg` com o nome que está no arquivo da `url` (`<pacote>_<versão>_<arch>.deb`) ou, sem ele, com o nome do software. Se não achar, procura o ID `flatpak` do catálogo no `flatpak list`. Cópia em outro lugar não é achada, e outro programa com o mesmo nome de comando conta como o software. A versão vem do `dpkg`, do `flatpak`, do `snap`, do `Info.plist` do `.app` ou, só nos softwares com `verify.type: command` ou `version_command` no catálogo, de rodar o comando que eles indicam, por até 2 segundos. Nos demais, fica `-`.
-- **`brew`:** não instala versão arbitrária. O `update` só funciona quando a versão mais nova do brew é a do catálogo, e pode precisar de um `brew update` antes (o plugin roda o brew sem auto-update). Se o catálogo troca um software entre `brew` e download, o `install` e o `update` recusam e pedem `mb software remove <software>` antes, para nada da instalação antiga ficar para trás.
-- **`.pkg`:** o `remove` não desinstala. Ele recusa, com a mensagem de que a remoção é manual, e o registro fica.
-- **`.dmg` e `.zip` com `app`:** `~/.local/opt` e `~/Applications` no mesmo sistema de arquivos (veja acima).
-- **`update --force`:** não passa pela confirmação do `mb` (veja [Confirmação](#confirmação)).
-- **Escopo `system`:** só `.deb` e `.pkg`, sempre com `sha256`, e pede `sudo`. Se a conta não tem administrador, o comando diz isso e nada muda. Se o `.deb` novo conflita com um pacote da máquina, a instalação falha e nada muda (`--no-remove`): o plugin nunca remove o outro pacote.
-- **`remove` de escopo `system`:** roda `sudo dpkg -r <pacote>`, menos se o pacote já estava na máquina antes do plugin: aí só esquece o registro. Se outro pacote depende dele, o `dpkg` recusa, nada é removido e o registro fica; o plugin nunca remove os dependentes.
-- **`docker-cli`:** é só o cliente, o comando `docker`. Ele não roda containers sozinho: precisa de um Docker Engine, na máquina (o `docker-engine`, ou o que vem no `docker-desktop`) ou remoto (`docker context`). Os dois o trazem como complemento no Linux, então ele fica oculto no `list` enquanto não está instalado; `mb software install docker-cli` continua funcionando. No Ubuntu 24.04 e 26.04 é o pacote oficial `docker-ce-cli`, de escopo `system`. No macOS e em outros Linux é a fórmula `docker` do brew, que precisa do Homebrew instalado. O `docker buildx` e o `docker compose` são pacotes à parte: no Ubuntu, o `apt-get` só os traz junto se a máquina tem o repositório apt da Docker; no brew, são as fórmulas `docker-buildx` e `docker-compose`. O pacote conflita com o `docker.io` do Ubuntu: com ele instalado, a instalação falha e nada muda.
-- **`docker-desktop`:** é o Docker Desktop, com escopo `user` no macOS (`.dmg`) e `system` no Linux (`.deb`, só amd64). O `.deb` depende do pacote `docker-ce-cli`, que não está no repositório do Ubuntu. No Ubuntu 24.04 e 26.04, o complemento `docker-cli` o instala. Em outra versão do Ubuntu, responda não ao complemento (o do brew não atende o `.deb`). Nela, ou sem o complemento, configure antes o [repositório apt da Docker](https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository); se não, o `apt-get` recusa e nada muda. Depois de atualizar, o `update` fecha e reabre o Docker Desktop, se ele estiver aberto, porque a versão antiga continuaria rodando. Isso para os containers em execução, então ele pergunta antes; com `--yes`, sem terminal ou com `--no-interactive`, reinicia sem perguntar. Para não reiniciar, use `--without-setup`.
-- **`docker-engine`:** é o serviço que roda os containers sem o Docker Desktop. Só no Ubuntu 24.04 e 26.04, com o pacote oficial `docker-ce`, de escopo `system`; em outras máquinas, fica `unavailable`.
-  - Aceite os complementos `containerd` e `docker-cli`, os dois ocultos no `list`. O pacote depende dos dois, e o Ubuntu não os tem: sem eles e sem o [repositório apt da Docker](https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository), o `apt-get` recusa. Com `--yes` ou sem terminal, use `--with-companions`.
+A versão que cada software tem para a sua máquina aparece em `mb software info <software>`.
+
+### Gerais
+
+- **`installed outside mb` é um indício.** O plugin procura o comando no `PATH`, o app em `/Applications` e `~/Applications`, o pacote `.deb` e o Flatpak. Cópia em outro lugar não é achada, e outro programa com o mesmo nome de comando conta como o software. Quando não dá para ler a versão, ela fica `-`.
+- **Escopo `system`:** pede `sudo`. Se a conta não tem administrador, o comando diz isso e nada muda. Se o `.deb` novo conflita com um pacote da máquina, a instalação falha e nada muda: o plugin nunca remove o outro pacote.
+- **`remove` de escopo `system`:** se outro pacote depende dele, nada é removido, e o software continua registrado.
+- **Instalador `.pkg` (macOS):** o `remove` recusa e avisa que a remoção é manual.
+- **`apt`:** só instala as versões que o repositório da máquina tem.
+- **`brew`:** o `update` só funciona quando a versão mais nova do brew é a do catálogo, e pode precisar de um `brew update` antes. Se o catálogo troca um software entre `brew` e download, o `install` e o `update` pedem `mb software remove <software>` antes.
+- **`update --force`:** não pede confirmação. Ele reinstala a versão recomendada e solta a versão fixada; não apaga dados seus.
+- **Pasta ou link de antes:** o plugin não assume uma pasta `~/.local/opt/<software>` que ele não registrou, nem um link que aponta para lá. Mova os dois antes de instalar.
+
+### Containers
+
+- **`docker-cli`:** é só o comando `docker`. Para rodar containers, ele precisa de um Docker Engine, na máquina (`docker-engine` ou `docker-desktop`) ou remoto (`docker context`).
+  - No Linux, os dois o trazem como [complemento](#complementos), então ele fica oculto no `list` enquanto não está instalado. O `mb software install docker-cli` continua funcionando.
+  - No Ubuntu 24.04 e 26.04, é o pacote oficial `docker-ce-cli`, de escopo `system`. No macOS e em outros Linux, é a fórmula `docker` do brew, que precisa do Homebrew instalado.
+  - O `docker buildx` e o `docker compose` são pacotes à parte: no Ubuntu, o `apt-get` só os traz junto se a máquina tem o repositório apt da Docker; no brew, são as fórmulas `docker-buildx` e `docker-compose`.
+  - O pacote conflita com o `docker.io` do Ubuntu: com ele instalado, a instalação falha e nada muda.
+- **`docker-desktop`:** escopo `user` no macOS e `system` no Linux (só amd64).
+  - No Ubuntu 24.04 e 26.04, aceite o complemento `docker-cli`: o pacote depende dele. Em outra versão do Ubuntu, responda não ao complemento. Nela, ou sem o complemento, configure antes o [repositório apt da Docker](https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository); se não, a instalação falha e nada muda.
+  - Depois de atualizar, o `update` fecha e reabre o Docker Desktop, se ele estiver aberto. Isso para os containers em execução, então ele pergunta antes. Com `--yes`, sem terminal ou com `--no-interactive`, reinicia sem perguntar. Para não reiniciar, use `--without-setup`.
+- **`docker-engine`:** roda os containers sem o Docker Desktop. Só no Ubuntu 24.04 e 26.04, com escopo `system`; em outras máquinas, fica `unavailable`.
+  - Aceite os complementos `containerd` e `docker-cli`. Sem eles e sem o [repositório apt da Docker](https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository), a instalação falha. Com `--yes` ou sem terminal, use `--with-companions`.
   - O pacote conflita com o `docker.io`, o `containerd` e o `runc` do Ubuntu: com um deles instalado, a instalação falha e nada é removido.
-  - O serviço liga sozinho, e só o `root` o usa. Para rodar `docker` sem `sudo`, a pessoa entra no grupo `docker` (`sudo usermod -aG docker "$USER"`, e uma sessão nova). Quem está nesse grupo tem, na prática, poder de `root` na máquina, então o plugin não faz isso.
+  - O serviço liga sozinho, e só o `root` o usa. Para rodar `docker` sem `sudo`, entre no grupo `docker` (`sudo usermod -aG docker "$USER"`) e abra uma sessão nova. Quem está nesse grupo tem, na prática, poder de `root` na máquina, então o plugin não faz isso.
   - Com o `docker-desktop` também instalado, são dois engines separados, cada um com as próprias imagens e containers. O `docker context ls` mostra qual está em uso, e o `docker context use` troca.
   - Atualizar reinicia o serviço, o que para os containers em execução. O `remove` mantém as imagens e os containers em `/var/lib/docker`.
-- **`google-chrome` e `1password`:** só atualizam a cópia que já está na máquina (`update_only`), e só no Linux, no `.deb`; o `1password` só em amd64, porque não há `.deb` para arm64. Se a máquina tem o repositório apt do fabricante, o `apt upgrade` também os atualiza. Versão mais nova que a do catálogo é mantida. Feche e abra o app depois de atualizar.
-- **`claude-desktop`:** só Linux (beta), escopo `system`. O pacote registra o repositório apt da Anthropic, e daí em diante o `apt upgrade` também o atualiza. Se o sistema já tem uma versão mais nova que a do catálogo, o `update` a mantém; `--force` ou `--version` voltam para a do catálogo. No macOS o único download é um endereço sem versão, que não dá para fixar com `sha256`.
-- **`claude-code`:** o binário se atualiza sozinho, na mesma [pasta](#pasta-compartilhada-com-o-instalador-oficial) que o plugin usa, e pode passar da versão do catálogo ou de uma versão fixada. Para o plugin controlar a versão, use `DISABLE_AUTOUPDATER=1`. A cópia do pacote `apt` (`/usr/bin/claude`) é outra, e o plugin não mexe nela.
-- **`jetbrains-toolbox`:** o app se atualiza sozinho, e o `list` continua mostrando a versão que o plugin instalou. Para o plugin controlar a versão, desligue a atualização automática nas configurações do app. No Linux, é o próprio app que cria o atalho no menu, na primeira vez que abre (rode `jetbrains-toolbox`). O `remove` não apaga esse atalho, nem as IDEs e os dados em `~/.local/share/JetBrains`.
-- **`podman`:** escopo `system`, e a versão depende da máquina, porque o projeto não publica o Podman pronto para Linux (só um cliente remoto) nem o Podman 6 para Mac Intel:
-
-  | Máquina | Versão |
-  |---|---|
-  | macOS com Apple Silicon | `6.2.1` |
-  | macOS com Intel | `5.8.11` |
-  | Ubuntu 26.04 | `5.7.0+ds2-3build1`, o pacote do próprio Ubuntu |
-  | Ubuntu 24.04 | `4.9.3+ds1-1ubuntu0.2`, o pacote do próprio Ubuntu |
-
-  Em outras versões do Ubuntu, fica `unavailable`. No Ubuntu, o `apt-get` baixa as dependências do repositório da máquina, e o `apt upgrade` também atualiza o pacote. No macOS, os containers rodam numa máquina virtual, que o `install` oferece criar e iniciar (`podman machine init --now`, veja [Comandos de configuração](#comandos-de-configuração)). Um terminal aberto antes da instalação ainda não acha o `podman`: abra outro. O instalador é `.pkg`, então o `remove` não o desinstala nem apaga a máquina virtual. Lá, uma cópia instalada por fora (`brew`) não é reconhecida: o `list` mostra o `podman` como não instalado, e o `install` não pergunta antes.
-- **`flameshot`:** no Linux, só amd64 (AppImage), sem `sudo`. O AppImage precisa do FUSE, que o Ubuntu Desktop já tem. Para capturar com uma tecla, associe `flameshot gui` a ela nas configurações do sistema.
-- **`psql` e `mysql`:** só o cliente. No Ubuntu, são os pacotes do próprio Ubuntu, com escopo `system`, porque os projetos não publicam um cliente pronto que sirva para as duas arquiteturas. No macOS (14 ou mais novo), vêm do pacote completo do servidor, em espaço de usuário: o download é grande, mas o único comando que o plugin deixa no `PATH` é o cliente.
-
-  | Máquina | `psql` | `mysql` |
-  |---|---|---|
-  | macOS com Apple Silicon | `19.0` | `8.4.13.1` |
-  | macOS com Intel | `19.0` | `8.4.11` |
-  | Ubuntu 26.04 | `18.7-0ubuntu0.26.04.1` | `8.4.13.1-0ubuntu0.26.04.1` |
-  | Ubuntu 24.04 | `16.16-0ubuntu0.24.04.1` | `8.0.46-0ubuntu0.24.04.6` |
-
-  Em outras versões do Ubuntu, ficam `unavailable`. O `apt upgrade` também atualiza esses pacotes.
-- **`redis-cli`:** no Ubuntu 24.04 ou mais novo, é o pacote oficial da Redis, em espaço de usuário, só com o `redis-cli`. No macOS, é a fórmula `redis` do brew, que traz também o servidor, sem iniciá-lo.
+- **`podman`:** escopo `system`, e a versão depende da máquina. No Ubuntu 24.04 e 26.04, é o pacote do próprio Ubuntu, que o `apt upgrade` também atualiza. Em outras versões do Ubuntu, fica `unavailable`.
+  - No macOS, os containers rodam numa máquina virtual, que o `install` oferece criar e iniciar (veja [Comandos de configuração](#comandos-de-configuração)). Um terminal aberto antes da instalação ainda não acha o `podman`: abra outro.
+  - No macOS, o `remove` não desinstala o `podman` nem apaga a máquina virtual. Uma cópia instalada pelo `brew` não é reconhecida: o `list` mostra `not installed`, e o `install` não pergunta antes.
 - **`podman-desktop`:** é só a interface. No Ubuntu, ele precisa do `podman`, que o `install` oferece como [complemento](#complementos).
-- **Atalho no menu de `flameshot`, `podman-desktop` e `postman` (Linux):** o plugin só copia sozinho o atalho de um `.deb`. Nesses três, o `install` o cria com um [comando de configuração](#comandos-de-configuração), sem perguntar. Para não criar, use `--without-setup`. Quem recusou abre o app pelo terminal. O `update` não cria o atalho: para tê-lo depois, remova e instale de novo. O do `podman-desktop` tem ícone genérico.
-- **Software com `init` (`nvm`):** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info <software>` mostra, a linha a acrescentar uma vez: `[ -f '<dados>/init.sh' ] && . '<dados>/init.sh'`. A cada instalação, `shell/<software>.sh` passa a apontar para a versão nova, e só shells novos a carregam. Os dados da ferramenta ficam fora da pasta da versão (o `nvm` guarda as versões do Node em `~/.nvm`), então sobrevivem ao `update` e ao `remove`.
-- **`source: uv` (`poetry`):** precisa do `uv`, que o `install` oferece como [complemento](#complementos). Sem ele, a instalação para com a dica `mb software install uv`; com ele já instalado, removê-lo não quebra o comando, mas o próximo `update` precisa dele. O ambiente usa um Python que o `uv` gerencia (em `~/.local/share/uv/python`); se esse Python sair (`uv python uninstall`), o comando quebra, e `mb software update --force <software>` refaz o ambiente. As dependências do pacote são resolvidas na hora: duas instalações da mesma versão podem trazer dependências diferentes.
+
+### Bancos de dados
+
+- **`psql` e `mysql`:** só o cliente, e a versão depende da máquina. No Ubuntu 24.04 e 26.04, são os pacotes do próprio Ubuntu, com escopo `system`, que o `apt upgrade` também atualiza. Em outras versões do Ubuntu, ficam `unavailable`. No macOS (14 ou mais novo), o download é grande, porque vem do pacote completo do servidor, mas só o cliente fica no `PATH`.
+- **`redis-cli`:** no Ubuntu 24.04 ou mais novo, só o `redis-cli`, em espaço de usuário. No macOS, é a fórmula `redis` do brew, que traz também o servidor, sem iniciá-lo.
+
+### Linguagens
+
+- **`nvm`:** o plugin nunca edita `~/.zshrc` ou `~/.bashrc`. A primeira instalação avisa, e o `mb software info nvm` mostra, a linha a acrescentar uma vez. Depois de uma atualização, só terminais novos usam a versão nova. As versões do Node ficam em `~/.nvm` e sobrevivem ao `update` e ao `remove`.
 - **`pyenv` e `goenv`:** o plugin instala o comando; os shims ainda pedem a linha de `init` no `~/.zshrc` ou `~/.bashrc` (veja a documentação de cada um).
-- **Apps Electron do `.deb` ou `.tar.gz` (`bruno`, `mockoon`, `podman-desktop`, `postman`, `vscode`):** em escopo `user`, o `chrome-sandbox` não ganha `setuid`. Onde o kernel restringe user namespaces (Ubuntu 24.04 ou mais novo), o app pode não abrir.
-- **Pasta ou link de antes:** um software sem registro no estado não assume `~/.local/opt/<software>` nem um link que aponta para lá. Se o `state.json` se perdeu, mova a pasta e o link antes de instalar de novo.
+- **`poetry`:** precisa do `uv`, que o `install` oferece como [complemento](#complementos). Remover o `uv` depois não quebra o comando, mas o próximo `update` precisa dele. O `poetry` usa um Python que o `uv` gerencia; se esse Python sair (`uv python uninstall`), rode `mb software update --force poetry`. Duas instalações da mesma versão podem trazer dependências diferentes.
 
-## Desenvolvimento
+### Apps e assistentes de IA
 
-    make test                 # go test ./...
-    make catalog-check        # valida a pasta catalog/
-    make catalog-hash URL=... # sha256 de um download
-    make catalog-outdated     # compara o catálogo com as versões dos fabricantes
-    make catalog-update       # troca a versão dos desatualizados no YAML (NAME=... para um só)
-    make release              # catalog-check e os binários em bin/ (linux e darwin, amd64 e arm64)
+- **`google-chrome` e `1password`:** só atualizam a cópia que já está na máquina, e só no Linux, no `.deb` (o `1password`, só em amd64). Se a máquina tem o repositório apt do fabricante, o `apt upgrade` também os atualiza. Versão mais nova que a do catálogo é mantida. Feche e abra o app depois de atualizar.
+- **`claude-desktop`:** só Linux (beta), escopo `system`. O pacote registra o repositório apt da Anthropic, e daí em diante o `apt upgrade` também o atualiza. Versão mais nova que a do catálogo é mantida; `--force` ou `--version` voltam para a do catálogo.
+- **`claude-code`:** se atualiza sozinho, na mesma [pasta](#pasta-compartilhada-com-o-instalador-oficial) que o plugin usa, e pode passar da versão do catálogo ou de uma versão fixada. Para o plugin controlar a versão, use `DISABLE_AUTOUPDATER=1`. A cópia do pacote `apt` (`/usr/bin/claude`) é outra, e o plugin não mexe nela.
+- **`jetbrains-toolbox`:** se atualiza sozinho, e o `list` continua mostrando a versão que o plugin instalou. Para o plugin controlar a versão, desligue a atualização automática nas configurações do app. No Linux, o app cria o atalho no menu na primeira vez que abre (rode `jetbrains-toolbox`). O `remove` não apaga esse atalho, nem as IDEs e os dados em `~/.local/share/JetBrains`.
+- **`flameshot`:** no Linux, só amd64. Precisa do FUSE, que o Ubuntu Desktop já tem. Para capturar com uma tecla, associe `flameshot gui` a ela nas configurações do sistema.
+- **Atalho no menu de `flameshot`, `podman-desktop` e `postman` (Linux):** o `install` o cria sem perguntar. Para não criar, use `--without-setup` e abra o app pelo terminal. O `update` não cria o atalho: para tê-lo depois, remova e instale de novo. O do `podman-desktop` tem ícone genérico.
+- **`bruno`, `mockoon`, `podman-desktop`, `postman` e `vscode` (Linux):** instalados na sua pasta, podem não abrir no Ubuntu 24.04 ou mais novo, que restringe o sandbox que eles usam.
 
-Os comandos do manifest rodam `run/<comando>.sh`, que executa `bin/software-<os>-<arch>`. O comando oculto `binary` lista esses binários nas chaves `<os>/<arch>` do `run`: é isso que diz ao `mb` que eles são gerados pelo CI, então ficam fora da regra de subir a versão e o `mb plugins validate --release` exige os quatro na tag. Não apague esse comando. O `bin/` fica no `.gitignore` e nunca vai para a `main`.
+## Lista em JSON
 
-- **Quem instala recebe o binário pronto.** A tag já traz os quatro binários, compilados pelo CI: a pessoa não compila nada nem precisa do Go. Só quem desenvolve compila, com `make link` ou `make build` na raiz, e apenas para a própria máquina.
-- **O catálogo não vai dentro do binário.** Os YAMLs ficam em `catalog/`, ao lado dele, e são lidos a cada execução. Com a pasta vinculada (`make link`), a mudança num YAML vale no comando seguinte, sem recompilar; só mudança no código Go pede `make build`. Para quem instalou, o catálogo novo chega com a versão nova do plugin.
+`mb software list --json` imprime um array, com um objeto por software (`[]` se não sobrar nenhum):
 
-Teste de ponta a ponta sem tocar na sua pasta: aponte `HOME` (e `XDG_*`) para uma pasta temporária, rode `mb plugins marketplace link .` na raiz do repositório e use `mb software ...`.
+| Campo | Valor |
+|---|---|
+| `name`, `description`, `kind`, `homepage` | Os do catálogo. `homepage` é `null` se não houver. Num software que saiu do catálogo, `description`, `kind` e `recommended` vêm vazios (`""`). |
+| `recommended` | A versão recomendada para esta máquina. |
+| `version` | A versão instalada, ou `null` se não está instalado ou se a versão não é conhecida. |
+| `installed_by` | `mb` (este plugin), `outside` (de outro jeito) ou `null` (não instalado). Use este campo, e não o `version`, para saber se está instalado. |
+| `location` | Onde está a cópia instalada por fora; `null` nos demais. |
+| `pinned` | `true` se a versão está fixada. |
+| `outdated` | `true` se entra no `--outdated`. |
+| `hidden` | `true` se o software é oculto. |
+| `update_only` | `true` se o plugin só atualiza o software, sem instalar. |
+| `companions` | Os complementos: um array de `{"name", "installed"}`, vazio se não houver. |
+| `status` | O texto da coluna `STATUS`, para mostrar a uma pessoa. Pode mudar de redação: em script, use os outros campos. |
+
+```sh
+mb software list --outdated --json | mbkit json query -r '.[].name'
+```
+
+## Info em JSON
+
+`mb software info <software> --json` imprime um objeto com os mesmos campos de um item da [lista em JSON](#lista-em-json), mais estes:
+
+| Campo | Valor |
+|---|---|
+| `scope` | `user` ou `system`, na versão recomendada. |
+| `source` | De onde vem a versão recomendada (`github`, `url`, `apt`, `brew` ou `uv`); `""` se nenhuma serve para esta máquina. |
+| `versions` | As versões do catálogo, da mais antiga para a mais nova: um array de `{"version", "source", "recommended", "installed", "revoked", "unsupported"}`. `installed` marca a que o plugin registrou, e `unsupported` traz o motivo de a versão não servir para esta máquina, ou `null`. |
+
+Com `--json`, o nome é obrigatório: sem ele, sai com `1`, sem abrir a lista.
+
+```sh
+mb software info jq --json | mbkit json query -r '.versions[] | select(.unsupported == null) | .version'
+```
