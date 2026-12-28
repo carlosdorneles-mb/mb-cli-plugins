@@ -5,7 +5,11 @@ O `CLAUDE.md` importa este arquivo: esta é a única fonte de verdade.
 
 ## Visão geral
 
-Marketplace de plugins do `mb`, o CLI da empresa. Cada plugin é uma pasta em `plugins/<nome>/` com um `manifest.yaml` e os executáveis que ele declara. O `marketplace.yaml` na raiz dá o nome do marketplace (`mb`) e lista os plugins.
+Marketplaces de plugins do `mb`, o CLI da empresa, um por público: `company/` (nome `mb`, toda a empresa) e `dev/` (nome `mb-dev`, quem desenvolve). Cada plugin é uma pasta em `<marketplace>/plugins/<nome>/` com um `manifest.yaml` e os executáveis que ele declara. O `marketplace.yaml` de cada pasta dá o nome do marketplace e lista os plugins.
+
+- Plugin novo vai no marketplace do público dele. Plugin que serve à empresa toda fica só em `company/`, mesmo que devs também o usem.
+- O nome do plugin é único no repositório: as tags `<nome>/v*` são comuns aos dois marketplaces.
+- Não mude o `name` de um marketplace nem passe um plugin de um para o outro sem pedido explícito: a identidade é `<marketplace>/<plugin>`, e o `MB_PLUGIN_DATA` de quem já usa fica no nome antigo.
 
 Este repositório não tem o código do `mb`. As regras do manifest, do contrato de execução e da publicação estão na documentação do `mb`, na área "Criar plugins e scripts": `manifest`, `marketplace`, `communication` (ambiente e códigos de saída), `secrets`, `completion`, `versions`, `publishing` e `developer-mode`. Na dúvida sobre uma regra, consulte a página, não este arquivo.
 
@@ -13,7 +17,7 @@ O README traz o passo a passo para pessoas. Este arquivo traz o que um agente pr
 
 ## AGENTS.md do plugin
 
-Um plugin pode ter o próprio `plugins/<nome>/AGENTS.md`, com a arquitetura, os comandos e as regras só dele. **Antes de ler ou mudar qualquer arquivo de um plugin, confira se esse arquivo existe e leia-o inteiro**, mesmo que a ferramenta não o carregue sozinha. As regras daqui continuam valendo.
+Um plugin pode ter o próprio `<marketplace>/plugins/<nome>/AGENTS.md`, com a arquitetura, os comandos e as regras só dele. **Antes de ler ou mudar qualquer arquivo de um plugin, confira se esse arquivo existe e leia-o inteiro**, mesmo que a ferramenta não o carregue sozinha. As regras daqui continuam valendo.
 
 Ao criar um:
 
@@ -27,10 +31,10 @@ Todos chamam o `mb` do `PATH`; `MB=<caminho>` aponta outro binário (`make dev M
 | Alvo | O que faz |
 |---|---|
 | `make` ou `make help` | Lista os alvos, agrupados. Alvo novo leva `## descrição` na linha do alvo; `##@ Grupo` abre um grupo |
-| `make new NAME=<nome> [TEMPLATE=sh\|python\|node\|go]` | `mb plugins new <nome> --dir .`: cria `plugins/<nome>/`, já com `AGENTS.md` e `CLAUDE.md`, e acrescenta o plugin ao `marketplace.yaml`. Sem terminal, `TEMPLATE` é obrigatório e a descrição sai genérica |
+| `make new NAME=<nome> [IN=company\|dev] [TEMPLATE=sh\|python\|node\|go]` | `mb plugins new <nome> --dir . --path <IN>`: cria `<IN>/plugins/<nome>/`, já com `AGENTS.md` e `CLAUDE.md`, e acrescenta o plugin ao `marketplace.yaml` dela. Sem terminal, `IN` e `TEMPLATE` são obrigatórios e a descrição sai genérica |
 | `make dev` | O mesmo que `make link` |
 | `make build` | Compila os plugins com `Makefile` só para esta máquina |
-| `make link` / `make unlink` | Compila (`make build`) e vincula a pasta (`mb plugins marketplace link .`), refazendo o vínculo que já existir; ou desfaz o vínculo |
+| `make link` / `make unlink` | Compila (`make build`) e vincula `company` e `dev` (`mb plugins marketplace link <pasta>`), refazendo o vínculo que já existir; ou desfaz os vínculos |
 | `make status` | `mb plugins list` |
 | `make validate` | `mb plugins validate --marketplace .`, o mesmo do CI no PR |
 | `make tags` | Tags que o próximo release criaria (`--print-tags`) |
@@ -53,7 +57,7 @@ Antes de dar uma tarefa como pronta, rode `make validate`. Se mexeu num plugin, 
 - **Segredo por flag `type: secret`**, nunca em argumento, variável fixa ou arquivo do repositório. O plugin lê o valor como a página `secrets` descreve.
 - **Ambiente:** o plugin recebe argumentos posicionais, flags em `MB_FLAG_<NOME>` e o contexto em `MB_*`. Não há variável com o nome do comando chamado: em Go, cada comando folha tem o próprio executável.
 - **Documentação do plugin** é o `README.md` da pasta: é o que `mb plugins docs <nome>` mostra. Plugin novo troca o texto do modelo e o `description` genérico (`Plugin <nome>`) do `manifest.yaml` e do `marketplace.yaml`.
-- **O `README.md` do plugin só tem o que o usuário final precisa** para rodar um comando ou resolver um erro. Limitação que ele percebe fica, contada pelo efeito, sem detalhe de implementação. O resto vai em outro `.md` da pasta do plugin: compilação, testes e decisões do código no `DEVELOPMENT.md`; formato e manutenção de arquivos de dados no `README.md` da pasta deles; regras para agentes no `AGENTS.md`. Não ponha no README link relativo para esses arquivos: ele não abre no terminal. Exemplo: `plugins/software/`.
+- **O `README.md` do plugin só tem o que o usuário final precisa** para rodar um comando ou resolver um erro. Limitação que ele percebe fica, contada pelo efeito, sem detalhe de implementação. O resto vai em outro `.md` da pasta do plugin: compilação, testes e decisões do código no `DEVELOPMENT.md`; formato e manutenção de arquivos de dados no `README.md` da pasta deles; regras para agentes no `AGENTS.md`. Não ponha no README link relativo para esses arquivos: ele não abre no terminal. Exemplo: `company/plugins/software/`.
 - **Exemplos:** `hello` (sh) e `hellogo` (Go) são modelos. Mudanças neles seguem as mesmas regras de versão.
 
 ## Idioma

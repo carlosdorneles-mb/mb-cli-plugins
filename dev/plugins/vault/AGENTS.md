@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guia para agentes de IA que mexem no plugin `vault`. As regras do repositório estão no [`AGENTS.md` da raiz](../../AGENTS.md) e valem aqui também. Este arquivo traz só o que é próprio do plugin.
+Guia para agentes de IA que mexem no plugin `vault`. As regras do repositório estão no [`AGENTS.md` da raiz](../../../AGENTS.md) e valem aqui também. Este arquivo traz só o que é próprio do plugin.
 
 O comportamento para quem usa está no [`README.md`](README.md). As decisões do código, a compilação e o que não foi testado estão no [`DEVELOPMENT.md`](DEVELOPMENT.md). Mudou uma mensagem, um código de saída ou a precedência, atualize o README. Mudou uma decisão, atualize o DEVELOPMENT.
 

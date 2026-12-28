@@ -266,7 +266,7 @@ O resto do bloco continua no arquivo. Apagar a versão em vez de revogar deixa n
 2. Valide o catálogo e o repositório:
 
    ```sh
-   make -C plugins/software catalog-check
+   make -C company/plugins/software catalog-check
    make validate
    ```
 
@@ -277,7 +277,7 @@ O resto do bloco continua no arquivo. Apagar a versão em vez de revogar deixa n
    (
      export HOME="$(mktemp -d)"
      unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
-     mb plugins marketplace link .
+     mb plugins marketplace link company
      mb software install jq
      mb software list --installed
      mb software remove jq --yes

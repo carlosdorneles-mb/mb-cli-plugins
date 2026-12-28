@@ -18,7 +18,7 @@ Os comandos do manifest rodam `run/<comando>.sh`, que executa `bin/software-<os>
 - **Quem instala recebe o binário pronto.** A tag já traz os quatro binários, compilados pelo CI: a pessoa não compila nada nem precisa do Go. Só quem desenvolve compila, com `make link` ou `make build` na raiz, e apenas para a própria máquina.
 - **O catálogo não vai dentro do binário.** Os YAMLs ficam em `catalog/`, ao lado dele, e são lidos a cada execução. Com a pasta vinculada (`make link`), a mudança num YAML vale no comando seguinte, sem recompilar; só mudança no código Go pede `make build`. Para quem instalou, o catálogo novo chega com a versão nova do plugin.
 
-Teste de ponta a ponta sem tocar na sua pasta: aponte `HOME` (e `XDG_*`) para uma pasta temporária, rode `mb plugins marketplace link .` na raiz do repositório e use `mb software ...`.
+Teste de ponta a ponta sem tocar na sua pasta: aponte `HOME` (e `XDG_*`) para uma pasta temporária, rode `mb plugins marketplace link company` na raiz do repositório e use `mb software ...`.
 
 ## Arquivos do plugin na máquina
 

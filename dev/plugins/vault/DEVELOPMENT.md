@@ -18,7 +18,7 @@ O plugin precisa de um `mb` que conheça o `mb_run_command`. Um mais antigo igno
 
 ## Testar sem mexer na sua máquina
 
-Aponte `HOME` e as `XDG_*` para uma pasta temporária, copie o repositório para outra e rode `mb plugins marketplace link <cópia>` com esse `HOME`. O `PATH` leva só o `mb`, o `mbkit`, os programas de que o teste precisa e um `op` falso: a cópia de `internal/onepassword/testdata/fake-op.sh` com o nome `op`. O comentário no começo do script diz como lhe dar valores, e `FAKE_OP` escolhe a falha.
+Aponte `HOME` e as `XDG_*` para uma pasta temporária, copie o repositório para outra e rode `mb plugins marketplace link <cópia>/dev` com esse `HOME`. O `PATH` leva só o `mb`, o `mbkit`, os programas de que o teste precisa e um `op` falso: a cópia de `internal/onepassword/testdata/fake-op.sh` com o nome `op`. O comentário no começo do script diz como lhe dar valores, e `FAKE_OP` escolhe a falha.
 
 Os testes de terminal usam um pseudoterminal e só rodam no Linux (`internal/executor/terminal_linux_test.go`).
 
@@ -32,7 +32,7 @@ Os testes de terminal usam um pseudoterminal e só rodam no Linux (`internal/exe
 Num terminal fora do VS Code, no Linux e no macOS, com o aplicativo aberto e a integração com o CLI ligada:
 
 1. No `mb-cli`, rode `make build`. No terminal, ponha a pasta `bin/` dele no começo do `PATH`, para usar esse `mb` e o `mbkit` dele.
-2. Neste repositório, rode `make link`. Isso vincula o marketplace no seu `mb` de verdade, e `make unlink` desfaz.
+2. Neste repositório, rode `make link`. Isso vincula os marketplaces do repositório no seu `mb` de verdade, e `make unlink` desfaz.
 3. Num repositório git qualquer: `mb vault new op-check --type personal`.
 4. `mb vault set op-check X op://<cofre>/<item>/<campo>`, com uma referência que existe.
 5. `mb run --vault op-check 'test -n "$X" && echo ok'`. Esperado: um desbloqueio, a linha `Waiting for 1Password...` enquanto ele espera, e depois só `ok`.

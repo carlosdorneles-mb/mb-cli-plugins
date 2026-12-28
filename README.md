@@ -1,6 +1,22 @@
 # mb-cli-plugins
 
-Marketplace de plugins do `mb`. Cada plugin é uma pasta em `plugins/` com um `manifest.yaml` e os executáveis que ele declara. O `marketplace.yaml` na raiz lista os plugins.
+Marketplaces de plugins do `mb`, um por público:
+
+| Marketplace | Pasta | Para quem | Plugins |
+|---|---|---|---|
+| `mb` | `company/` | Toda a empresa | `software` |
+| `mb-dev` | `dev/` | Quem desenvolve | `vault` |
+
+Cada plugin é uma pasta em `<marketplace>/plugins/` com um `manifest.yaml` e os executáveis que ele declara. O `marketplace.yaml` de cada pasta lista os plugins dela. A separação é por público, não por acesso: quem lê o repositório vê os dois.
+
+## Adicionar no `mb`
+
+```sh
+mb plugins marketplace add <git deste repositório> --path company   # toda a empresa
+mb plugins marketplace add <git deste repositório> --path dev       # também, para quem desenvolve
+```
+
+Sem `--path`, o `mb` pergunta qual dos dois.
 
 O guia completo para escrever plugins está na documentação do `mb`, na área "Criar plugins e scripts". As páginas citadas aqui são de lá.
 
@@ -8,11 +24,12 @@ O guia completo para escrever plugins está na documentação do `mb`, na área 
 
 | Caminho | O que é |
 |---|---|
-| `marketplace.yaml` | Nome do marketplace (`mb`) e a lista de plugins |
+| `company/marketplace.yaml` | Marketplace `mb` e a lista de plugins dele |
+| `dev/marketplace.yaml` | Marketplace `mb-dev` e a lista de plugins dele |
 | `plugins/hello/` | Exemplo em sh: argumento, flags, segredo, autocompletar e `mbkit log` |
 | `plugins/hellogo/` | Exemplo em Go: o mesmo plugin compilado, com `Makefile` de release |
-| `plugins/software/` | Instala e atualiza os softwares aprovados; o catálogo fica em `plugins/software/catalog/` |
-| `plugins/vault/` | Guarda variáveis de ambiente por projeto e as carrega no `mb run "<comando>"` |
+| `company/plugins/software/` | Instala e atualiza os softwares aprovados; o catálogo fica em `company/plugins/software/catalog/` |
+| `dev/plugins/vault/` | Guarda variáveis de ambiente por projeto e as carrega no `mb run "<comando>"` |
 | `.github/install-mb.sh` | Instala o `mb` e o `mbkit` no runner do CI |
 | `Makefile` | Atalhos: `make new`, `make dev`, `make unlink`, `make validate`, `make tags`, `make release` (`make` sozinho lista todos) |
 
@@ -21,10 +38,10 @@ O `hello` e o `hellogo` têm `hidden: true`: instalam e rodam, mas não aparecem
 ## Criar um plugin
 
 ```sh
-make new NAME=<nome> TEMPLATE=<sh|python|node|go>   # sem TEMPLATE, o mb pergunta a linguagem
+make new NAME=<nome> IN=<company|dev> TEMPLATE=<sh|python|node|go>   # o mb pergunta o que faltar
 ```
 
-É o `mb plugins new <nome> --dir .`: pergunta o que o plugin faz, cria `plugins/<nome>/` a partir do modelo da linguagem e acrescenta o plugin ao `marketplace.yaml`. Exige o `mb` instalado; os modelos vêm embutidos nele. O plugin nasce na versão `0.1.0`, com um comando `hello` que mostra argumento, flag, autocompletar e `mbkit log`.
+É o `mb plugins new <nome> --dir . --path <company|dev>`: pergunta o que o plugin faz, cria `<company|dev>/plugins/<nome>/` a partir do modelo da linguagem e acrescenta o plugin ao `marketplace.yaml` da pasta. O nome do plugin é único no repositório inteiro, porque as tags são comuns aos dois marketplaces. Exige o `mb` instalado; os modelos vêm embutidos nele. O plugin nasce na versão `0.1.0`, com um comando `hello` que mostra argumento, flag, autocompletar e `mbkit log`.
 
 Depois:
 
@@ -40,7 +57,7 @@ Se você deixou a descrição em branco, ela sai como `Plugin <nome>` no `manife
 Vincule o clone: os plugins rodam direto da pasta de trabalho, sem tag e sem instalar.
 
 ```sh
-make dev               # compila os plugins em Go para esta máquina e vincula a pasta
+make dev               # compila os plugins em Go para esta máquina e vincula os dois marketplaces
 mb hello greet ana
 mb hellogo greet ana
 ```
@@ -51,9 +68,9 @@ O `mb` relê os manifests a cada execução: uma flag ou um comando novo aparece
 |---|---|
 | `make dev` | O mesmo que `make link` |
 | `make build` | Compila os plugins com `Makefile` só para esta máquina (o `make release` compila as quatro plataformas) |
-| `make link` | `make build` e `mb plugins marketplace link .`; se a pasta já está vinculada, desfaz o vínculo e vincula de novo |
+| `make link` | `make build` e `mb plugins marketplace link` em `company` e `dev`; se um já está vinculado, desfaz o vínculo e vincula de novo |
 | `make status` | `mb plugins list`: cada plugin aparece como `linked` ou com a versão instalada |
-| `make unlink` | Desfaz o vínculo, com o nome do `marketplace.yaml`; os plugins instalados continuam |
+| `make unlink` | Desfaz os vínculos, com o nome de cada `marketplace.yaml`; os plugins instalados continuam |
 
 Com o `mb` fora do `PATH`, aponte o binário: `make dev MB=~/Projects/mb-cli/bin/mb`. Detalhes na página "Modo de desenvolvedor".
 

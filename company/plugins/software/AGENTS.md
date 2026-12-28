@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guia para agentes de IA que mexem no plugin `software`. As regras do repositório estão no [`AGENTS.md` da raiz](../../AGENTS.md) e valem aqui também. Este arquivo traz só o que é próprio do plugin.
+Guia para agentes de IA que mexem no plugin `software`. As regras do repositório estão no [`AGENTS.md` da raiz](../../../AGENTS.md) e valem aqui também. Este arquivo traz só o que é próprio do plugin.
 
 O comportamento para quem usa está no [`README.md`](README.md), e como mexer no catálogo, no [`catalog/README.md`](catalog/README.md), e as decisões do código, no [`DEVELOPMENT.md`](DEVELOPMENT.md). Na dúvida sobre uma regra, consulte essas páginas.
 

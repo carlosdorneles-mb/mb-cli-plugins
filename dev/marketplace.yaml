@@ -1,0 +1,6 @@
+name: mb-dev
+description: Mercado Bitcoin plugins for developers
+plugins:
+  - name: vault
+    source: ./plugins/vault
+    description: Manage environment variables per project

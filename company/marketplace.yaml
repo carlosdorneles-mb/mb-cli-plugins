@@ -1,0 +1,6 @@
+name: mb
+description: Mercado Bitcoin plugins for everyone in the company
+plugins:
+  - name: software
+    source: ./plugins/software
+    description: Install and update approved software
