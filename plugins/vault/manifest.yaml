@@ -1,0 +1,149 @@
+name: vault
+version: 0.1.0
+description: Manage environment variables per project
+os: [linux, darwin]
+requires:
+  - mbkit
+groups:
+  - id: vaults
+    title: Vaults
+  - id: variables
+    title: Variables
+  - id: project
+    title: Project
+commands:
+  - name: new
+    group: vaults
+    short: Create a vault
+    run: run/new.sh
+    args:
+      - name: vault
+        description: name of the new vault
+    flags:
+      - name: type
+        type: enum
+        values: [personal, team, global]
+        description: who the vault is for
+      - name: from-file
+        type: string
+        description: env file to import the variables from
+  - name: list
+    group: vaults
+    short: List the vaults of the project and the global ones
+    read_only: true
+    json: true
+    run: run/list.sh
+  - name: show
+    group: vaults
+    short: Show the variables of a vault
+    read_only: true
+    json: true
+    run: run/show.sh
+    args:
+      - name: vault
+        complete: true
+        description: name of the vault
+  - name: set
+    group: variables
+    short: Set a variable in a vault
+    run: run/set.sh
+    args:
+      - name: vault
+        required: true
+        complete: true
+        description: name of the vault
+      - name: variable
+        required: true
+        description: name of the variable
+      - name: value
+        description: value or op:// reference, asked for when left out
+    flags:
+      - name: type
+        type: enum
+        values: [personal, team, global]
+        description: which vault to change when the name has more than one type
+      - name: stdin
+        type: bool
+        description: read the value from standard input
+  - name: unset
+    group: variables
+    short: Remove a variable from a vault
+    run: run/unset.sh
+    args:
+      - name: vault
+        required: true
+        complete: true
+        description: name of the vault
+      - name: variable
+        required: true
+        description: name of the variable
+    flags:
+      - name: type
+        type: enum
+        values: [personal, team, global]
+        description: which vault to change when the name has more than one type
+  - name: edit
+    group: vaults
+    short: Edit a vault in your editor
+    run: run/edit.sh
+    args:
+      - name: vault
+        required: true
+        complete: true
+        description: name of the vault
+    flags:
+      - name: type
+        type: enum
+        values: [personal, team, global]
+        description: which vault to edit when the name has more than one type
+  - name: use
+    group: project
+    short: Set the default vault of the project
+    run: run/use.sh
+    args:
+      - name: vault
+        complete: true
+        description: name of the vault
+    flags:
+      - name: clear
+        type: bool
+        description: remove the default, without a vault name
+  - name: trust
+    group: project
+    short: Approve the current content of a team vault
+    run: run/trust.sh
+    args:
+      - name: vault
+        required: true
+        complete: true
+        description: name of the vault
+  - name: remove
+    group: vaults
+    short: Remove a vault
+    destructive: true
+    run: run/remove.sh
+    args:
+      - name: vault
+        required: true
+        complete: true
+        description: name of the vault
+    flags:
+      - name: type
+        type: enum
+        values: [personal, team, global]
+        description: which vault to remove when the name has more than one type
+mb_run_command:
+  run: run/exec.sh
+  flags:
+    - name: vault
+      type: string
+      complete: true
+      description: vault to load
+    - name: env-file
+      type: string
+      multiple: true
+      description: file of variables to load
+    - name: env
+      type: string
+      multiple: true
+      description: variable to set, as NAME=value

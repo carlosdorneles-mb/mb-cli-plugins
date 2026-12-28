@@ -4,3 +4,6 @@ plugins:
   - name: software
     source: ./plugins/software
     description: Install and update approved software
+  - name: vault
+    source: ./plugins/vault
+    description: Manage environment variables per project

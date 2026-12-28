@@ -12,6 +12,7 @@ O guia completo para escrever plugins está na documentação do `mb`, na área 
 | `plugins/hello/` | Exemplo em sh: argumento, flags, segredo, autocompletar e `mbkit log` |
 | `plugins/hellogo/` | Exemplo em Go: o mesmo plugin compilado, com `Makefile` de release |
 | `plugins/software/` | Instala e atualiza os softwares aprovados; o catálogo fica em `plugins/software/catalog/` |
+| `plugins/vault/` | Guarda variáveis de ambiente por projeto e as carrega no `mb run "<comando>"` |
 | `.github/install-mb.sh` | Instala o `mb` e o `mbkit` no runner do CI |
 | `Makefile` | Atalhos: `make new`, `make dev`, `make unlink`, `make validate`, `make tags`, `make release` (`make` sozinho lista todos) |
 
