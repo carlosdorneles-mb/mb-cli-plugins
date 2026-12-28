@@ -45,7 +45,8 @@ func LooksSecret(name, value string) bool {
 	if value == "" || IsRef(value) {
 		return false
 	}
-	if secretName(name) {
+	// PWD alone is the working directory of the shell.
+	if !strings.EqualFold(name, "PWD") && secretName(name) {
 		return true
 	}
 	// Checked as it is shown: a control character would hide the URL from the
@@ -65,20 +66,23 @@ func LooksSecret(name, value string) bool {
 	if u.Scheme == "" {
 		return false
 	}
-	for param, values := range u.Query() {
-		if secretName(param) && strings.Join(values, "") != "" {
+	// Not u.Query, which drops a pair with ";" or with a wrong escape.
+	for _, pair := range strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
+		param, value, _ := strings.Cut(pair, "=")
+		if plain, err := url.QueryUnescape(param); err == nil {
+			param = plain
+		}
+		if value != "" && secretName(param) {
 			return true
 		}
 	}
 	return false
 }
 
+// secretName reports whether a variable or a parameter of a URL, which can have
+// "-" or "." between the words, is named as a secret.
 func secretName(name string) bool {
-	upper := strings.ToUpper(name)
-	// PWD alone is the working directory of the shell.
-	if upper == "PWD" {
-		return false
-	}
+	upper := strings.NewReplacer("-", "_", ".", "_").Replace(strings.ToUpper(name))
 	for _, part := range secretParts {
 		if strings.Contains(upper, part) {
 			return true
