@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -152,6 +153,103 @@ func TestExecOpAsksInTheTerminal(t *testing.T) {
 	if line, err := os.ReadFile(filepath.Join(w.op, "line")); err != nil || string(line) != "typed\n" {
 		t.Errorf("op read %q, %v", line, err)
 	}
+}
+
+// screen collects what a terminal shows.
+type screen struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func watchScreen(master *os.File) *screen {
+	s := &screen{}
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, err := master.Read(buf)
+			s.mu.Lock()
+			s.text.Write(buf[:n])
+			s.mu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return s
+}
+
+func (s *screen) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.text.String()
+}
+
+func eventually(what func() bool) bool {
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if what() {
+			return true
+		}
+	}
+	return false
+}
+
+func TestExecShowsTheWaitForOp(t *testing.T) {
+	t.Parallel()
+	const waiting = "Waiting for 1Password..."
+	start := func(t *testing.T, env ...string) (*world, *exec.Cmd, *os.File, *screen) {
+		w := newWorld(t)
+		w.global(t, "dev", "env:\n  A: op://Dev/db/url\n")
+		w.fakeOp(t, map[string]string{"op://Dev/db/url": "x"})
+		keyboard, terminal := openTerminal(t)
+		s := watchScreen(keyboard)
+		cmd := w.command(append(env, "MB_NO_INTERACTIVE=0"), "printf", `the end\n`)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = terminal, terminal, terminal
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill() })
+		return w, cmd, keyboard, s
+	}
+	t.Run("until op answers", func(t *testing.T) {
+		t.Parallel()
+		_, cmd, keyboard, s := start(t, "FAKE_OP=read")
+		if !eventually(func() bool { return strings.Count(s.String(), waiting) > 2 }) {
+			t.Errorf("screen = %q", s)
+		}
+		_, _ = keyboard.WriteString("go\n")
+		if err := cmd.Wait(); err != nil {
+			t.Error(err)
+		}
+		if !eventually(func() bool { return strings.HasSuffix(s.String(), "\r\x1b[Kthe end\r\n") }) {
+			t.Errorf("the line was not erased: %q", s)
+		}
+	})
+	t.Run("not over a password", func(t *testing.T) {
+		t.Parallel()
+		w, cmd, keyboard, s := start(t, "FAKE_OP=wait")
+		if !eventually(func() bool { _, err := os.Stat(filepath.Join(w.op, "pid")); return err == nil }) {
+			t.Fatal("op did not start")
+		}
+		// A frame may have been on its way when the echo went off.
+		time.Sleep(200 * time.Millisecond)
+		before := s.String()
+		time.Sleep(400 * time.Millisecond)
+		if after := s.String(); after != before {
+			t.Errorf("drawn after the echo went off: %q", strings.TrimPrefix(after, before))
+		}
+		_, _ = keyboard.Write([]byte{3})
+		_ = cmd.Wait()
+	})
+	t.Run("quiet", func(t *testing.T) {
+		t.Parallel()
+		_, cmd, keyboard, s := start(t, "FAKE_OP=read", "MB_QUIET=1")
+		time.Sleep(500 * time.Millisecond)
+		_, _ = keyboard.WriteString("go\n")
+		if err := cmd.Wait(); err != nil || strings.Contains(s.String(), waiting) {
+			t.Errorf("%v, screen = %q", err, s)
+		}
+	})
 }
 
 // Who stops the edit still learns where the text went.

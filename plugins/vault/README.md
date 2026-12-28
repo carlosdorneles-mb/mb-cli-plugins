@@ -55,7 +55,7 @@ A linha `Using vault dev` diz qual vault foi usado. Ela não se mistura com a sa
 - **Entre aspas**, o comando é uma linha de shell (`sh`): `mb run "npm run build && npm start"` roda os dois com as variáveis. Use aspas simples quando o comando tem `$`. Com aspas duplas, o seu terminal troca o `$PORT` antes de o `mb` começar.
 - **Sem aspas**, o programa roda direto: `mb run npm start`. Em `mb run npm run build && npm start`, só o primeiro recebe as variáveis.
 - Serve qualquer programa, também pelo caminho: `mb run python3 app.py`, `mb run ./manage.py migrate`.
-- `--vault`, `--env-file` e `--env` são flags deste plugin e só existem no `mb run` com ele instalado. Elas vêm **antes** do comando: `mb run --vault local npm start`.
+- `--vault`, `--env-file` e `--env` são flags deste plugin e só existem no `mb run` com ele instalado. Com o comando entre aspas, vêm antes ou depois dele: `mb run "npm start" --vault local`. Sem aspas, ou com um comando de uma palavra só, vêm **antes**: `mb run --vault local npm start`.
 - Uma variável do vault vence a de mesmo nome que já está no seu terminal.
 
 ### Nomes publicados e `--`
@@ -189,6 +189,7 @@ mb vault set dev DATABASE_URL op://Dev/loja-db/url
 - **Instale o 1Password CLI**, o programa `op`. Ele é separado do aplicativo do 1Password: ter o aplicativo não basta. Depois, ligue a integração com o CLI nas configurações do aplicativo.
 - **Conta:** se você tem mais de uma, ponha `account` no arquivo do vault, com o `mb vault edit`. Sem `account`, vale a `OP_ACCOUNT` do seu terminal ou a conta padrão do `op`. Uma referência em `--env` ou `--env-file` não usa o `account` do vault.
 - **Desbloqueio:** o 1Password pode pedir a sua liberação a cada `mb run`. Mesmo com `MB_NO_INTERACTIVE=1`, o aplicativo ainda pode mostrar a janela dele.
+- **Espera:** enquanto o `op` não responde, o terminal mostra `Waiting for 1Password...`, e a linha some no fim. Se ela demora, veja se o 1Password está esperando a sua liberação. `--quiet` a esconde.
 - Se uma referência não pode ser lida, o comando não roda.
 - Sem nenhuma referência nas variáveis carregadas, o `op` não é chamado e não precisa estar instalado.
 - O plugin não esconde o que o seu comando imprime. Se ele mostra o segredo, o segredo aparece.

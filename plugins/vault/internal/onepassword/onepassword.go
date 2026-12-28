@@ -70,6 +70,7 @@ func resolve(ctx context.Context, self string, base []string, vars []store.Resol
 	}
 	// op turns the echo off to ask for a password, and a Ctrl+C there leaves it off.
 	defer mbkit.KeepTerminal()()
+	defer mbkit.ShowWait("Waiting for 1Password...")()
 	base = environ(base)
 	out := slices.Clone(vars)
 	for _, account := range accounts {

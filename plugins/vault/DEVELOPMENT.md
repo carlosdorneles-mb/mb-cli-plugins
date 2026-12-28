@@ -35,7 +35,7 @@ Num terminal fora do VS Code, no Linux e no macOS, com o aplicativo aberto e a i
 2. Neste repositório, rode `make link`. Isso vincula o marketplace no seu `mb` de verdade, e `make unlink` desfaz.
 3. Num repositório git qualquer: `mb vault new op-check --type personal`.
 4. `mb vault set op-check X op://<cofre>/<item>/<campo>`, com uma referência que existe.
-5. `mb run --vault op-check 'test -n "$X" && echo ok'`. Esperado: um desbloqueio e `ok`.
+5. `mb run --vault op-check 'test -n "$X" && echo ok'`. Esperado: um desbloqueio, a linha `Waiting for 1Password...` enquanto ele espera, e depois só `ok`.
 6. Bloqueie o 1Password, repita o passo 5 e tecle Ctrl+C enquanto ele espera. Esperado: `echo $?` mostra `130`, o terminal mostra o que você digita e `ok` não aparece.
 7. Bloqueie de novo, repita o passo 5 e recuse o desbloqueio. Esperado: o erro do `op`, depois o do plugin, e código `1`.
 8. Só no Linux, no terminal do VS Code, repita o passo 5. Se o `op` falhar, a mensagem precisa mandar usar um terminal fora do VS Code.
@@ -105,4 +105,5 @@ O `<id>` é o nome da pasta do repositório mais um hash do caminho da pasta git
 - O `op` fica no grupo de processos do plugin, porque em outro não leria o terminal nem receberia o Ctrl+C.
 - Quando a entrada é um pipe, os dados são do comando. O `op` recebe o `/dev/tty`, senão os tomaria por uma senha. Sem terminal ou com `MB_NO_INTERACTIVE=1`, a entrada dele é vazia.
 - O plugin devolve ao terminal as configurações de antes, porque um `op` interrompido deixa o eco desligado.
+- A linha `Waiting for 1Password...` é do plugin, e não do `mbkit ui spin`, que toma o teclado e guarda a saída: o `op` não poderia pedir a senha. Ela para enquanto o eco está desligado, e o que o `op` escreve sai depois dela, na mesma linha.
 - Uma resposta com um valor a menos, um a mais ou ainda com `op://` é falha: o comando nunca roda com variáveis faltando.
