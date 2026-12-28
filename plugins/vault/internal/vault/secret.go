@@ -9,7 +9,14 @@ import (
 )
 
 var (
-	secretWords = []string{"TOKEN", "SECRET", "PASSWORD", "PASSWD", "PASS", "PWD", "KEY", "CREDENTIAL", "CREDENTIALS", "AUTH"}
+	// Long enough to mean a secret in any part of a name, as in PGPASSWORD.
+	secretParts = []string{"PASSWORD", "PASSWD", "SECRET", "TOKEN", "APIKEY", "CREDENTIAL"}
+	// Only as a word of its own: MONKEY and AUTHOR have them too.
+	secretWords = []string{"PASS", "PWD", "KEY", "AUTH"}
+	// Values that say what they are: a private key and the tokens of GitHub, GitLab, Slack, Stripe and AWS.
+	secretValue = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY` +
+		`|^(gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|[sr]k_live_)[A-Za-z0-9_-]{10,}` +
+		`|^A[KS]IA[A-Z0-9]{16}$`)
 	// For a password pasted unescaped, which makes the URL fail to parse.
 	rawUserPassword = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://[^/\s]*:.*@`)
 )
@@ -32,27 +39,50 @@ func Printable(s string) string {
 }
 
 // LooksSecret reports whether a variable is treated as a secret: by its name,
-// or for a URL with a password. A reference is not one.
+// or by a value that is a known kind of secret or a URL with one. A reference
+// is not one.
 func LooksSecret(name, value string) bool {
 	if value == "" || IsRef(value) {
 		return false
 	}
-	// PWD alone is the working directory of the shell.
-	if upper := strings.ToUpper(name); upper != "PWD" {
-		for _, word := range strings.Split(upper, "_") {
-			if slices.Contains(secretWords, word) {
-				return true
-			}
-		}
+	if secretName(name) {
+		return true
 	}
 	// Checked as it is shown: a control character would hide the URL from the
 	// parser and not from the reader. url.Parse sees no user behind the "jdbc:" of
 	// a Java URL.
 	value = strings.TrimPrefix(strings.TrimSpace(Printable(value)), "jdbc:")
+	if secretValue.MatchString(value) {
+		return true
+	}
 	u, err := url.Parse(value)
 	if err != nil {
 		return rawUserPassword.MatchString(value)
 	}
-	password, _ := u.User.Password()
-	return password != ""
+	if password, _ := u.User.Password(); password != "" {
+		return true
+	}
+	if u.Scheme == "" {
+		return false
+	}
+	for param, values := range u.Query() {
+		if secretName(param) && strings.Join(values, "") != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func secretName(name string) bool {
+	upper := strings.ToUpper(name)
+	// PWD alone is the working directory of the shell.
+	if upper == "PWD" {
+		return false
+	}
+	for _, part := range secretParts {
+		if strings.Contains(upper, part) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(strings.Split(upper, "_"), func(word string) bool { return slices.Contains(secretWords, word) })
 }

@@ -2,6 +2,7 @@ package vault
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -49,6 +50,30 @@ func TestLooksSecret(t *testing.T) {
 		{"DATABASE_URL", "postgres://" + "app:" + "p\nq" + "@db/x", true},
 		{"DATABASE_URL", "post\ngres://" + "app:" + "p" + "@db/x", true},
 		{"SITE", "https://example.com:8080/a@b", false},
+		{"PGPASSWORD", "x", true},
+		{"APIKEY", "x", true},
+		{"apiToken", "x", true},
+		{"clientSecret", "x", true},
+		{"AUTHOR", "x", false},
+		{"PASSENGERS", "3", false},
+		{"SITE", "https://example.com/x?a=1&password=p", true},
+		{"SITE", "https://example.com/x?access_token=p", true},
+		{"SITE", "jdbc:postgresql://db/x?user=app&password=p", true},
+		{"SITE", "https://example.com/x?password=", false},
+		{"SITE", "https://example.com/x?page=2", false},
+		{"NOTE", "what is it? password=none", false},
+		// Joined here so that a scanner does not take the test for a leak.
+		{"X", "ghp_" + strings.Repeat("a", 36), true},
+		{"X", "github_pat_" + strings.Repeat("a", 30), true},
+		{"X", "glpat-" + strings.Repeat("a", 20), true},
+		{"X", "xoxb-" + strings.Repeat("1", 20), true},
+		{"X", "sk_live_" + strings.Repeat("a", 24), true},
+		{"X", "AKIA" + strings.Repeat("A", 16), true},
+		{"X", "ghp_", false},
+		{"X", "AKIARA", false},
+		{"X", "-----BEGIN RSA " + "PRIVATE KEY-----\nabc", true},
+		{"X", "-----BEGIN " + "PRIVATE KEY-----\\nabc", true},
+		{"X", "-----BEGIN CERTIFICATE-----\nabc", false},
 		{"API_TOKEN", "op://Dev/api/token", false},
 		{"DATABASE_URL", "op://Dev/staking-db/url", false},
 	}

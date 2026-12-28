@@ -203,12 +203,14 @@ Um segredo digitado como texto num vault `personal` ou `global` fica **em texto 
 
 ### O que o `show` não esconde
 
-O `show` mostra `***` no lugar de um valor só em dois casos:
+O `show` mostra `***` no lugar de um valor só nestes casos. Nos nomes, maiúsculas e minúsculas valem o mesmo:
 
-- o nome da variável tem uma destas palavras, separada por `_`: `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `PASS`, `PWD`, `KEY`, `CREDENTIAL`, `CREDENTIALS` ou `AUTH`. Maiúsculas e minúsculas valem o mesmo. `PWD` sozinho não é escondido, porque é a pasta atual do terminal;
-- o valor é uma URL com senha.
+- o nome da variável tem, em qualquer parte, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `APIKEY` ou `CREDENTIAL`, como em `PGPASSWORD`;
+- o nome tem uma destas palavras, separada por `_`: `PASS`, `PWD`, `KEY` ou `AUTH`, como em `STRIPE_KEY`. `PWD` sozinho não é escondido, porque é a pasta atual do terminal;
+- o valor é uma URL com senha, ou com um parâmetro que tem um desses nomes, como `?password=`;
+- o valor é uma chave privada (`BEGIN PRIVATE KEY`) ou começa como um token do GitHub, do GitLab, do Slack, do Stripe ou da AWS.
 
-**Todo o resto aparece.** `API_TOKEN` é escondido, mas `APITOKEN` não. Os avisos e as recusas acima usam a mesma regra. Uma referência `op://` aparece como você a digitou, nunca o segredo.
+**Todo o resto aparece**, como `SSHPASS` ou um token no lugar do usuário de uma URL (`https://<token>@host`). O contrário também acontece: `MAXTOKENS` é escondido sem ser segredo. Os avisos e as recusas acima usam a mesma regra. Uma referência `op://` aparece como você a digitou, nunca o segredo.
 
 ## Aprovar um vault do time
 
