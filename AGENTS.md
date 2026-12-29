@@ -52,13 +52,29 @@ Antes de dar uma tarefa como pronta, rode `make validate`. Se mexeu num plugin, 
 - **Texto do manifest em inglês e em ASCII.** `short` começa com maiúscula e não tem ponto final; `description` de argumento e de flag começa com minúscula e não tem ponto final. Nomes seguem `^[a-z][a-z0-9-]*$`. O `validate` confere.
 - **Descreva todo argumento e toda flag** (`description`): é o que a ajuda mostra e o que um agente de IA lê no `mb plugins info --json`. O `validate` avisa quando falta.
 - **`read_only: true` em comando que só consulta,** com qualquer argumento ou flag. Gravar estado que muda o que outro comando faz não é só consulta. O `mb` não confere a marca: prove com um teste. Quem apaga ou muda algo importante leva `destructive: true`. A página `manifest` traz a regra completa.
-- **`mcp: true` só em consulta cuja saída pode sair da máquina.** O campo libera o comando para clientes de IA (`mb mcp`), e o que ele imprime vai para o provedor do modelo. Nunca em comando que devolve dado pessoal de cliente, segredo ou token.
+- **Avalie o `mcp: true` em todo comando novo ou alterado,** pela seção [Liberar um comando para clientes de IA](#liberar-um-comando-para-clientes-de-ia), e diga na resposta final o que decidiu e por quê.
 - **Grupos na ajuda:** um nível com mais de 8 comandos visíveis declara `groups` e põe `group` em cada comando. Até 8, agrupe só quando os comandos servem a tarefas bem distintas.
 - **Segredo por flag `type: secret`**, nunca em argumento, variável fixa ou arquivo do repositório. O plugin lê o valor como a página `secrets` descreve.
 - **Ambiente:** o plugin recebe argumentos posicionais, flags em `MB_FLAG_<NOME>` e o contexto em `MB_*`. Não há variável com o nome do comando chamado: em Go, cada comando folha tem o próprio executável.
 - **Documentação do plugin** é o `README.md` da pasta: é o que `mb plugins docs <nome>` mostra. Plugin novo troca o texto do modelo e o `description` genérico (`Plugin <nome>`) do `manifest.yaml` e do `marketplace.yaml`.
 - **O `README.md` do plugin só tem o que o usuário final precisa** para rodar um comando ou resolver um erro. Limitação que ele percebe fica, contada pelo efeito, sem detalhe de implementação. O resto vai em outro `.md` da pasta do plugin: compilação, testes e decisões do código no `DEVELOPMENT.md`; formato e manutenção de arquivos de dados no `README.md` da pasta deles; regras para agentes no `AGENTS.md`. Não ponha no README link relativo para esses arquivos: ele não abre no terminal. Exemplo: `company/plugins/software/`.
 - **Exemplos:** `hello` (sh) e `hellogo` (Go) são modelos. Mudanças neles seguem as mesmas regras de versão.
+
+## Liberar um comando para clientes de IA
+
+`mcp: true` deixa um cliente de IA, como o Claude Desktop, chamar o comando pelo `mb mcp`. O que o comando imprime sai da máquina e vai para o provedor do modelo. Avalie cada comando ao criar um plugin e ao mudar um comando, nesta ordem:
+
+1. **Só consulta?** O campo exige `run`, `read_only: true` e `json: true`. Comando que cria, muda, apaga ou abre algo fica de fora.
+2. **A saída pode sair da máquina, com qualquer argumento ou flag?** Se alguma combinação pode trazer dado pessoal de cliente, segredo ou token, não libere.
+3. **Quem garante isso é o código, e não um palpite?** Máscara que adivinha o que é segredo, pelo nome ou pelo formato, serve para a tela e não basta aqui.
+4. **Funciona sem terminal e fora da pasta de um projeto?** O Claude Desktop não abre numa pasta de projeto. Se o comando depende dela, diga isso no `README.md` do plugin.
+5. **Ajuda alguém que conversa com um assistente?** Se não ajuda, não libere.
+
+- **Passou em tudo:** ponha `mcp: true` e um teste que prove que a saída não traz o que o item 2 proíbe.
+- **Só o item 2 ou o 3 falhou, e a consulta seria útil:** proponha um comando à parte, que devolva só o que pode sair. Exemplo: os nomes das variáveis, sem os valores.
+- **Na dúvida:** deixe sem o campo e pergunte. Um comando sem `mcp` não aparece para o cliente, e liberá-lo depois não quebra nada.
+
+As regras do campo estão na página `manifest`, seção `mcp`.
 
 ## Idioma
 
