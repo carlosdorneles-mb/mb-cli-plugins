@@ -29,6 +29,7 @@ var registry = map[string]command{
 	"new":    commands.New,
 	"list":   commands.List,
 	"show":   commands.Show,
+	"names":  commands.Names,
 	"set":    commands.Set,
 	"unset":  commands.Unset,
 	"edit":   commands.Edit,

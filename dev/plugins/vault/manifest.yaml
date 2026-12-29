@@ -32,6 +32,7 @@ commands:
     short: List the vaults of the project and the global ones
     read_only: true
     json: true
+    mcp: true
     run: run/list.sh
   - name: show
     group: vaults
@@ -43,6 +44,17 @@ commands:
       - name: vault
         complete: true
         description: name of the vault
+  - name: names
+    group: vaults
+    short: List the variable names of a vault, without the values
+    read_only: true
+    json: true
+    mcp: true
+    run: run/names.sh
+    args:
+      - name: vault
+        complete: true
+        description: name of the vault, the default one when left out
   - name: set
     group: variables
     short: Set a variable in a vault

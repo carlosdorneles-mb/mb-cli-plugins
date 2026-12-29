@@ -35,6 +35,7 @@ PORT          3000                  personal
 | `mb vault new [vault]` | Cria um vault. Sem o nome ou sem `--type`, pergunta. `--from-file .env` importa um arquivo |
 | `mb vault list` | Lista os vaults do projeto e os globais. Aceita `--json` |
 | `mb vault show [vault]` | Mostra as variáveis e de que tipo de vault cada uma veio. Aceita `--json` |
+| `mb vault names [vault]` | Mostra só os nomes das variáveis e de que tipo de vault cada uma veio, sem nenhum valor. Aceita `--json` |
 | `mb vault set <vault> <variável> [valor]` | Grava uma variável. Sem o valor, pergunta sem mostrar o que você digita. `--stdin` lê o valor da entrada padrão |
 | `mb vault unset <vault> <variável>` | Tira uma variável |
 | `mb vault edit <vault>` | Abre o vault no seu editor |
@@ -212,6 +213,13 @@ O `show` mostra `***` no lugar de um valor só nestes casos. Nos nomes, maiúscu
 - o valor é uma chave privada (`BEGIN PRIVATE KEY`) ou começa como um token do GitHub, do GitLab, do Slack, do Stripe ou da AWS.
 
 **Todo o resto aparece**, como `SSHPASS` ou um token no lugar do usuário de uma URL (`https://<token>@host`). O contrário também acontece: `MAXTOKENS` é escondido sem ser segredo. Os avisos e as recusas acima usam a mesma regra. Uma referência `op://` aparece como você a digitou, nunca o segredo.
+
+## Usar com um assistente de IA
+
+Um assistente ligado ao `mb`, como o Claude, pode chamar dois comandos deste plugin: `mb vault list` e `mb vault names`. Ele fica sabendo quais vaults e variáveis existem, e **não recebe nenhum valor**, nem as referências `op://`. O que esses comandos mostram vai para o provedor do assistente.
+
+- O `mb vault show` não é oferecido a ele, porque [não esconde todo segredo](#o-que-o-show-não-esconde).
+- Os vaults são de um projeto. O assistente precisa rodar **na pasta do projeto**, como o Claude Code aberto nela. No Claude Desktop, ele não acha os vaults do seu projeto.
 
 ## Aprovar um vault do time
 

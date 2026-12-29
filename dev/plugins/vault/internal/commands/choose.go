@@ -96,3 +96,29 @@ func Load(e Env, name string) (map[store.Type]vault.File, map[store.Type][]byte,
 	}
 	return files, raw, nil
 }
+
+// variables returns the vault that the person asked for, or the default one, with its files added up.
+func variables(ctx context.Context, e Env, args []string, usage string) (string, []store.Resolved, error) {
+	if len(args) > 1 {
+		return "", nil, errors.New(usage)
+	}
+	asked := ""
+	if len(args) == 1 {
+		// Empty is an unset variable of a script, not a request for the default.
+		if asked = args[0]; asked == "" {
+			return "", nil, vault.ErrName
+		}
+	}
+	name, err := Choose(ctx, e, asked)
+	if err != nil {
+		return "", nil, err
+	}
+	files, _, err := Load(e, name)
+	if err != nil {
+		return "", nil, err
+	}
+	if asked == "" {
+		e.Log("info", "Vault "+name)
+	}
+	return name, store.Merge(files), nil
+}

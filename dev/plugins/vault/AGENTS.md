@@ -27,6 +27,7 @@ internal/atomicfile/  gravação atômica, pasta 0700 e trava entre processos, c
 ## Regras
 
 - **Nenhum valor de variável vai para log, mensagem de erro ou argumento de processo.** Nunca repasse um erro da biblioteca de YAML ou de JSON: ele cita trechos do texto.
+- **`mb vault show` nunca recebe `mcp: true`.** A máscara dele adivinha o que é segredo. Para clientes de IA existe o `names`, que só imprime os nomes.
 - **Não repita no erro um nome inválido** que a pessoa digitou: pode ser um valor fora do lugar.
 - **O comando só roda com todas as variáveis.** Qualquer falha antes dele termina sem rodá-lo.
 - **Códigos:** `mb vault ...` sai com `0`, `1` ou `130`. Só o `exec` usa `2`, `126` e `127`, por `executor.ExitError`.

@@ -201,6 +201,27 @@ func TestListWarnsAboutWrongNames(t *testing.T) {
 	}
 }
 
+// An AI client may call it: what it prints leaves the machine.
+func TestNamesHasNoValue(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.write(t, store.Global, "dev", "env:\n  A: zzplain\n  API_TOKEN: zzsecret\n")
+	f.write(t, store.Team, "dev", "env:\n  A: zzteam\n  DB_URL: op://zzvault/db/url\n")
+	for output, want := range map[string]string{
+		"":     "VARIABLE   FROM\nA          team\nAPI_TOKEN  global\nDB_URL     team\n",
+		"json": `{"name":"dev","variables":[{"name":"A","from":"team"},{"name":"API_TOKEN","from":"global"},{"name":"DB_URL","from":"team"}]}` + "\n",
+	} {
+		f.out.Reset()
+		f.vars["MB_OUTPUT"] = output
+		if err := Names(context.Background(), f.env, []string{"dev"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.out.String(); got != want {
+			t.Errorf("names (%q) = %q, want %q", output, got, want)
+		}
+	}
+}
+
 func TestShow(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
