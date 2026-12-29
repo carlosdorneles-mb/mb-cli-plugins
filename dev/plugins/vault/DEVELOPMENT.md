@@ -16,6 +16,8 @@ O manifest roda `run/<comando>.sh`, que executa `bin/vault-<os>-<arch>`. O `run/
 
 O plugin precisa de um `mb` que conheça o `mb_run_command`. Um mais antigo ignora esta versão do plugin. O CI compila o `mb` da tag em `MB_CLI_REF`: ela precisa ter esse campo antes da primeira publicação.
 
+O `dev/marketplace.yaml` põe o `vault` em destaque (`featured: true`), entre os comandos nativos na ajuda do `mb`. Um `mb` que não conhece esse campo recusa o `marketplace.yaml` inteiro, e o `install` e o `update` falham para todos os plugins dele. Antes de publicar, a tag em `MB_CLI_REF` e o `mb` das pessoas precisam ter o campo. O destaque só vale num marketplace registrado de uma organização da empresa: num vinculado, o plugin continua em PLUGINS.
+
 ## Testar sem mexer na sua máquina
 
 Aponte `HOME` e as `XDG_*` para uma pasta temporária, copie o repositório para outra e rode `mb plugins marketplace link <cópia>/dev` com esse `HOME`. O `PATH` leva só o `mb`, o `mbkit`, os programas de que o teste precisa e um `op` falso: a cópia de `internal/onepassword/testdata/fake-op.sh` com o nome `op`. O comentário no começo do script diz como lhe dar valores, e `FAKE_OP` escolhe a falha.
