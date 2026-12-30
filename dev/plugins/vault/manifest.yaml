@@ -1,5 +1,5 @@
 name: vault
-version: 0.1.0
+version: 0.2.0
 description: Manage environment variables per project
 os: [linux, darwin]
 requires:
@@ -108,6 +108,20 @@ commands:
         type: enum
         values: [personal, team, global]
         description: which vault to edit when the name has more than one type
+  - name: encrypt
+    group: vaults
+    short: Encrypt the plain text secrets of a vault
+    run: run/encrypt.sh
+    args:
+      - name: vault
+        required: true
+        complete: true
+        description: name of the vault
+    flags:
+      - name: type
+        type: enum
+        values: [personal, global]
+        description: which vault to encrypt when the name has more than one type
   - name: use
     group: project
     short: Set the default vault of the project

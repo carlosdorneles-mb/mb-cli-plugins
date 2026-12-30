@@ -58,10 +58,11 @@ func Set(ctx context.Context, e Env, args []string) error {
 	if err := vault.CheckVar(variable, value); err != nil {
 		return err
 	}
-	if err := acceptPlainText(ctx, e, t, []vault.Var{{Name: variable, Value: value}}); err != nil {
+	vars, err := protect(ctx, e, t, name, []vault.Var{{Name: variable, Value: value}})
+	if err != nil {
 		return err
 	}
-	if err := change(ctx, e, t, name, func(data []byte) ([]byte, error) { return vault.SetVar(data, variable, value) }); err != nil {
+	if err := change(ctx, e, t, name, func(data []byte) ([]byte, error) { return vault.SetVar(data, variable, vars[0].Value) }); err != nil {
 		return err
 	}
 	e.Log("success", "Saved "+variable, "vault", name, "type", string(t))

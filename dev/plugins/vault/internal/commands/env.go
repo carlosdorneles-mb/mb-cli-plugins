@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 	"unicode/utf16"
 
+	"vault/internal/seal"
 	"vault/internal/store"
 	"vault/internal/trust"
 	"vault/internal/vault"
@@ -20,6 +21,7 @@ import (
 type Env struct {
 	Store    *store.Store
 	Trust    *trust.Trust
+	Keys     seal.Keys
 	Out, Err io.Writer
 	Getenv   func(string) string
 	Stdin    io.Reader

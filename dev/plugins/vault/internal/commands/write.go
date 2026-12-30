@@ -10,7 +10,6 @@ import (
 
 	"vault/internal/mbkit"
 	"vault/internal/store"
-	"vault/internal/vault"
 )
 
 var allTypes = []store.Type{store.Personal, store.Team, store.Global}
@@ -110,28 +109,4 @@ func save(ctx context.Context, e Env, t store.Type, name string, before, after [
 		return e.Trust.Approve(ctx, name, after)
 	}
 	return nil
-}
-
-// acceptPlainText makes sure the person knows that secrets go to the file as
-// they are. In a team vault, which goes to git, it takes a yes.
-func acceptPlainText(ctx context.Context, e Env, t store.Type, vars []vault.Var) error {
-	var secrets []string
-	for _, v := range vars {
-		if vault.LooksSecret(v.Name, v.Value) && !slices.Contains(secrets, v.Name) {
-			secrets = append(secrets, v.Name)
-		}
-	}
-	if len(secrets) == 0 {
-		return nil
-	}
-	list := strings.Join(secrets, ", ")
-	if t != store.Team {
-		e.Log("warn", "Secret kept as plain text on this disk; an op:// reference keeps it in 1Password", "variables", list)
-		return nil
-	}
-	err := e.Confirm(ctx, fmt.Sprintf("Everyone with access to the repository will read the secret in %s. Save it as plain text?", list))
-	if errors.Is(err, mbkit.ErrNoTerminal) {
-		return fmt.Errorf("a team vault goes to git and this looks like a secret: %s; use an op:// reference or a personal vault (--type personal), or confirm it in a terminal", list)
-	}
-	return err
 }

@@ -24,6 +24,12 @@ var (
 // IsRef reports whether value is a 1Password reference.
 func IsRef(value string) bool { return strings.HasPrefix(value, "op://") }
 
+// SealedPrefix starts a value that the plugin encrypted.
+const SealedPrefix = "enc:v1:"
+
+// IsSealed reports whether value is an encrypted one.
+func IsSealed(value string) bool { return strings.HasPrefix(value, SealedPrefix) }
+
 // Unprintable reports whether a screen must not get r: a control character, or
 // one that is invisible or reorders the text around it.
 func Unprintable(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
@@ -39,11 +45,14 @@ func Printable(s string) string {
 }
 
 // LooksSecret reports whether a variable is treated as a secret: by its name,
-// or by a value that is a known kind of secret or a URL with one. A reference
-// is not one.
+// or by a value that is encrypted, a known kind of secret or a URL with one. A
+// reference is not one.
 func LooksSecret(name, value string) bool {
 	if value == "" || IsRef(value) {
 		return false
+	}
+	if IsSealed(value) {
+		return true
 	}
 	// PWD alone is the working directory of the shell.
 	if !strings.EqualFold(name, "PWD") && secretName(name) {

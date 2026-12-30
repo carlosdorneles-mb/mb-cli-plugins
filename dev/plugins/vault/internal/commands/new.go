@@ -62,7 +62,7 @@ func New(ctx context.Context, e Env, args []string) error {
 
 	content := []byte("env: {}\n")
 	if path := e.Getenv("MB_FLAG_FROM_FILE"); path != "" {
-		if content, err = importFile(ctx, e, t, path, content); err != nil {
+		if content, err = importFile(ctx, e, t, name, path, content); err != nil {
 			return err
 		}
 	}
@@ -110,12 +110,12 @@ func ReadEnvFile(ctx context.Context, path string) ([]vault.Var, error) {
 }
 
 // importFile adds every variable of the env file to content, or none.
-func importFile(ctx context.Context, e Env, t store.Type, path string, content []byte) ([]byte, error) {
+func importFile(ctx context.Context, e Env, t store.Type, name, path string, content []byte) ([]byte, error) {
 	vars, err := ReadEnvFile(ctx, path)
 	if err != nil {
 		return nil, err
 	}
-	if err := acceptPlainText(ctx, e, t, vars); err != nil {
+	if vars, err = protect(ctx, e, t, name, vars); err != nil {
 		return nil, err
 	}
 	for _, v := range vars {

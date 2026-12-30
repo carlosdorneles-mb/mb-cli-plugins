@@ -79,8 +79,18 @@ func editAndSave(ctx context.Context, e Env, editor string, t store.Type, name s
 		e.Log("info", "No changes in vault "+name)
 		return nil
 	}
-	if err := acceptPlainText(ctx, e, t, changedVars(before, after)); err != nil {
+	changed := changedVars(before, after)
+	safe, err := protect(ctx, e, t, name, changed)
+	if err != nil {
 		return err
+	}
+	for i, v := range safe {
+		if v == changed[i] {
+			continue
+		}
+		if after, err = vault.SetVar(after, v.Name, v.Value); err != nil {
+			return err
+		}
 	}
 	err = locked(ctx, e, t, func() error {
 		// Another command or a git checkout may have written it while the editor was open.

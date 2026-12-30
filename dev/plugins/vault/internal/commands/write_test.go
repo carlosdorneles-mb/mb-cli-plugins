@@ -34,6 +34,7 @@ func (f *fixture) read(t *testing.T, typ store.Type, name string) string {
 	return string(data)
 }
 
+// value is the one that a command would get.
 func (f *fixture) value(t *testing.T, typ store.Type, name, variable string) string {
 	t.Helper()
 	file, err := vault.Parse([]byte(f.read(t, typ, name)))
@@ -42,7 +43,11 @@ func (f *fixture) value(t *testing.T, typ store.Type, name, variable string) str
 	}
 	for _, v := range file.Vars {
 		if v.Name == variable {
-			return v.Value
+			got, err := Unseal(context.Background(), f.env, name, []store.Resolved{{Name: v.Name, Value: v.Value, From: typ}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got[0].Value
 		}
 	}
 	return "<absent>"
@@ -210,8 +215,11 @@ func TestNewFromFile(t *testing.T) {
 	f.logged = nil
 	f.vars["MB_FLAG_TYPE"] = "personal"
 	f.ok(t, New, "mine")
-	if !strings.Contains(strings.Join(f.logged, "\n"), "warn") {
-		t.Errorf("no warning: %q", f.logged)
+	if got := f.read(t, store.Personal, "mine"); strings.Contains(got, typed) || !strings.Contains(got, "REF_TOKEN: op://a/b/c") {
+		t.Errorf("imported:\n%s", got)
+	}
+	if f.value(t, store.Personal, "mine", "DB_URL") != url {
+		t.Error("the encrypted import does not read back")
 	}
 
 	file("")
@@ -298,13 +306,16 @@ func TestSet(t *testing.T) {
 	f.refused(t, Set, []string{"dev", "PIPED"}, "larger")
 	want("PIPED", "two\nlines\n")
 
-	// Personal: written, with a warning.
+	// Personal: encrypted, with nothing to ask or to warn about.
 	f.logged = nil
 	stdin(typed)
 	f.ok(t, Set, "dev", "API_TOKEN")
 	want("API_TOKEN", typed)
-	if len(f.logged) == 0 || !strings.HasPrefix(f.logged[0], "warn ") || !strings.Contains(f.logged[0], "plain text") {
-		t.Errorf("logged = %q, want a warning", f.logged)
+	if got := f.read(t, store.Personal, "dev"); strings.Contains(got, "API_TOKEN: "+typed) || !strings.Contains(got, "API_TOKEN: enc:v1:") {
+		t.Errorf("not encrypted:\n%s", got)
+	}
+	if len(f.logged) != 1 || !strings.HasPrefix(f.logged[0], "success ") {
+		t.Errorf("logged = %q", f.logged)
 	}
 }
 

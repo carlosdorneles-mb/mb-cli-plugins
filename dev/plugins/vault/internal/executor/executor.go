@@ -118,7 +118,7 @@ func resolve(ctx context.Context, vars []store.Resolved) ([]store.Resolved, erro
 	return vars, err
 }
 
-// prepare returns the variables to load, references included, and the command.
+// prepare returns the variables to load, op:// references included, and the command.
 func prepare(ctx context.Context, e commands.Env, args []string) ([]store.Resolved, []string, error) {
 	typed, err := listFlag(e, "env")
 	if err != nil {
@@ -166,7 +166,9 @@ func prepare(ctx context.Context, e commands.Env, args []string) ([]store.Resolv
 	default:
 		return nil, nil, withCode(CodeUsage, err)
 	}
-	return Overlay(vars, files, assigned), command, nil
+	// After the overlay: a value that was replaced does not need the key.
+	vars, err = commands.Unseal(ctx, e, name, Overlay(vars, files, assigned))
+	return vars, command, err
 }
 
 func loadVault(ctx context.Context, e commands.Env, name string) ([]store.Resolved, error) {

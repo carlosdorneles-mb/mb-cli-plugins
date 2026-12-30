@@ -22,7 +22,7 @@ type File struct {
 	Vars                 []Var // in file order
 }
 
-// Var is a variable of a vault: a literal value or an op:// reference.
+// Var is a variable of a vault: a literal value, an encrypted one or an op:// reference.
 type Var struct{ Name, Value string }
 
 // ErrNoVar is returned when the vault does not have the variable.

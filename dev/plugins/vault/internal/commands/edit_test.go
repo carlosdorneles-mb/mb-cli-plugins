@@ -134,8 +134,13 @@ func TestEditAsksForTheNewSecrets(t *testing.T) {
 			f := start(original, edited)
 			f.answer(mbkit.ErrCanceled)
 			f.ok(t, Edit, "dev")
-			if len(f.asked) != 0 || !strings.HasPrefix(f.logged[0], "warn ") || !strings.HasSuffix(f.logged[0], "variables API_TOKEN, DB_URL") {
-				t.Errorf("%s: asked %q, logged %q", typ, f.asked, f.logged)
+			// What was already plain text stays: only mb vault encrypt changes it.
+			got := f.read(t, typ, "dev")
+			if len(f.asked) != 0 || strings.Contains(got, typed) || !strings.Contains(got, "OLD_TOKEN: old") {
+				t.Errorf("%s: asked %q, saved %q", typ, f.asked, got)
+			}
+			if f.value(t, typ, "dev", "API_TOKEN") != typed || f.value(t, typ, "dev", "DB_URL") != url || f.value(t, typ, "dev", "A") != "2" {
+				t.Errorf("%s: does not read back: %q", typ, got)
 			}
 			continue
 		}

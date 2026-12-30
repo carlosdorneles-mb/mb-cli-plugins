@@ -39,6 +39,7 @@ PORT          3000                  personal
 | `mb vault set <vault> <variável> [valor]` | Grava uma variável. Sem o valor, pergunta sem mostrar o que você digita. `--stdin` lê o valor da entrada padrão |
 | `mb vault unset <vault> <variável>` | Tira uma variável |
 | `mb vault edit <vault>` | Abre o vault no seu editor |
+| `mb vault encrypt <vault>` | Criptografa os segredos que estão em texto puro num vault pessoal ou global |
 | `mb vault use <vault>` | Define o vault padrão do projeto. `mb vault use --clear` tira o padrão |
 | `mb vault trust <vault>` | Aprova o conteúdo atual de um vault do time |
 | `mb vault remove <vault>` | Apaga um vault, com confirmação (`--yes` pula) |
@@ -173,8 +174,9 @@ env:
 ```
 
 - Ao fechar, o plugin confere o arquivo. Se há um erro, ele pergunta se você quer editar de novo. Se a resposta for não, as mudanças são descartadas.
-- Se não dá para gravar, por exemplo porque o vault mudou enquanto o editor estava aberto, o seu texto não se perde. A mensagem termina com `your text is kept in` e o caminho dele. Copie o que precisar e apague a pasta: ela tem o vault inteiro, com os segredos em texto puro.
+- Se não dá para gravar, por exemplo porque o vault mudou enquanto o editor estava aberto, o seu texto não se perde. A mensagem termina com `your text is kept in` e o caminho dele. Copie o que precisar e apague a pasta: ela tem o vault inteiro, com os segredos que você digitou em texto puro.
 - `EDITOR` é um programa e os argumentos dele. Com um operador de shell, como `&&` ou `|`, o `edit` recusa antes de abrir. Um editor com janela precisa esperar você fechar o arquivo: `EDITOR="code --wait"`.
+- Um segredo criptografado aparece como `enc:v1:...`. Deixe-o como está, ou troque-o pelo novo segredo, que é criptografado ao salvar. Copiado para outra variável, ele não abre, e o plugin recusa.
 - Sem terminal, o `edit` não roda. Use o `mb vault set`.
 - Depois de um `set` ou `unset`, os comentários e a ordem do arquivo ficam, mas as linhas em branco somem e o recuo pode mudar.
 
@@ -197,7 +199,14 @@ mb vault set dev DATABASE_URL op://Dev/loja-db/url
 
 ## Segredos sem o 1Password
 
-Um segredo digitado como texto num vault `personal` ou `global` fica **em texto puro no disco**. Só o seu usuário pode ler o arquivo (permissão `0600`), mas ele não é criptografado. O plugin avisa ao gravar, no `set`, no `edit` e no `--from-file`.
+Um segredo digitado num vault `personal` ou `global` é **criptografado no arquivo**, no `set`, no `edit` e no `--from-file`. A chave fica no cofre do sistema: o Keychain no macOS, o GNOME Keyring ou outro Secret Service no Linux. O `mb run` abre o segredo e o entrega ao comando.
+
+- **Só é criptografado o que o plugin reconhece como segredo**, pela regra de [O que o `show` não esconde](#o-que-o-show-não-esconde). Todo o resto fica em texto puro, legível no arquivo. Para guardar um segredo que ele não reconhece, dê à variável um nome com `TOKEN` ou `SECRET`, ou use uma referência `op://`.
+- **Protege o arquivo, não a sessão.** Uma cópia ou um backup da pasta não revela o segredo. Outro programa do seu usuário, com a sessão aberta, ainda consegue ler a chave.
+- **Os segredos só abrem com a chave desta máquina.** Se você trocar de computador ou recriar o cofre do sistema, precisa gravá-los de novo. Guarde o original em outro lugar.
+- **Sem cofre do sistema**, como no CI ou por SSH, o plugin pergunta se pode gravar em texto puro. Sem terminal, ele recusa: use uma referência `op://`, ou `--env-file` no `mb run`.
+- **Um segredo gravado por uma versão antiga** continua em texto puro e funcionando. `mb vault encrypt dev` o criptografa. As cópias antigas do arquivo, como um backup, continuam com ele: se isso importa, troque a credencial.
+- **Não volte para a versão `0.1.0`** com segredos criptografados: ela entrega ao comando o texto `enc:v1:...` no lugar do segredo.
 
 - O `set` recusa um segredo na linha de comando, porque ele ficaria no histórico. Deixe o valor de fora, e o plugin pergunta: `mb vault set dev API_TOKEN`. Num script, use `--stdin`.
 - A pergunta aceita **uma linha só** e troca as quebras de linha por espaços. Para uma chave ou um certificado, use a entrada padrão: `mb vault set dev PRIVATE_KEY --stdin < chave.pem`.
@@ -210,6 +219,7 @@ O `show` mostra `***` no lugar de um valor só nestes casos. Nos nomes, maiúscu
 - o nome da variável tem, em qualquer parte, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `APIKEY` ou `CREDENTIAL`, como em `PGPASSWORD`;
 - o nome tem uma destas palavras, separada por `_`: `PASS`, `PWD`, `KEY` ou `AUTH`, como em `STRIPE_KEY`. `PWD` sozinho não é escondido, porque é a pasta atual do terminal;
 - o valor é uma URL com senha, ou com um parâmetro que tem um desses nomes, como `?password=`;
+- o valor está criptografado (`enc:v1:...`);
 - o valor é uma chave privada (`BEGIN PRIVATE KEY`) ou começa como um token do GitHub, do GitLab, do Slack, do Stripe ou da AWS.
 
 **Todo o resto aparece**, como `SSHPASS` ou um token no lugar do usuário de uma URL (`https://<token>@host`). O contrário também acontece: `MAXTOKENS` é escondido sem ser segredo. Os avisos e as recusas acima usam a mesma regra. Uma referência `op://` aparece como você a digitou, nunca o segredo.
@@ -251,6 +261,8 @@ Depois vem a pergunta `Approve team vault dev? Its variables can run code or han
 
 Desinstalar o `mb` com `--purge` (`install.sh --uninstall --purge`) também apaga todos os vaults pessoais e globais.
 
+Nos dois casos, a chave dos segredos continua no cofre do sistema. Sem os vaults, ela não abre nada, e uma nova instalação a usa de novo. Para apagá-la: `mbkit store remove vault/key --secret`. **Com vaults ainda no disco, isso inutiliza todos os segredos criptografados.**
+
 Se você mudar a pasta do repositório de lugar ou de nome, ele passa a ser outro projeto: os vaults pessoais, o padrão e as aprovações dele não aparecem mais. Eles não foram apagados, e voltam se a pasta voltar ao caminho antigo. Um `git init` numa pasta que já tinha vaults também muda o projeto.
 
 ## Códigos de saída do `mb run`
@@ -259,7 +271,7 @@ Quando o comando roda, o código é o dele. Quando não roda:
 
 | Código | O que aconteceu |
 |---|---|
-| `1` | O 1Password não entregou um valor, ou você respondeu não à aprovação |
+| `1` | O 1Password não entregou um valor, um segredo criptografado não abriu, ou você respondeu não à aprovação |
 | `2` | Uso incorreto, vault que não existe ou inválido, mais de um vault sem terminal, ou arquivo `.env` ausente ou inválido |
 | `126` | Vault do time não aprovado, `op` ou `git` não instalado, o `git` não conseguiu achar o projeto, ou o programa existe mas não pode ser executado |
 | `127` | Programa não encontrado |
@@ -283,6 +295,11 @@ Os comandos `mb vault` saem com `0`, com `1` em caso de erro e com `130` se voc�
 | `team vault "dev" is new or changed; review it in a terminal with mb vault trust dev: no terminal to ask in` | Rode `mb vault trust dev` num terminal, sem redirecionar a saída de erro |
 | `the value of API_TOKEN looks like a secret, and the command line stays in the shell history: ...` | Rode de novo sem o valor, e o plugin pergunta. O que você já digitou ficou no histórico: se é um segredo de verdade, troque-o |
 | `a team vault goes to git and this looks like a secret: API_TOKEN; ...` | Use uma referência `op://` ou um vault pessoal |
+| `the secret in API_TOKEN was not saved: cannot ... the vault of the system: ...` | O cofre do sistema não existe ou está bloqueado. Desbloqueie-o, use uma referência `op://` ou rode num terminal, onde o plugin pergunta se pode gravar em texto puro |
+| `cannot read API_TOKEN: cannot read the key from the vault of the system: ...` | O cofre do sistema está bloqueado ou não responde. Desbloqueie-o e rode de novo. O segredo não se perdeu |
+| `cannot read API_TOKEN: ...; set it again with mb vault set ...` | A chave que criptografou o segredo não existe mais, ou o valor foi alterado. Grave o segredo de novo |
+| `variable API_TOKEN: ...; type the secret itself` | Um `enc:v1:...` foi copiado de outra variável ou de outro vault. Digite o próprio segredo |
+| `variable API_TOKEN: a team vault cannot have an encrypted value, ...` | Um valor criptografado só abre na máquina de quem o gravou. Use uma referência `op://` |
 | `no terminal to open an editor in: change one variable at a time with mb vault set` | O `edit` precisa de um terminal. Use o `mb vault set` |
 | `EDITOR takes a program and its arguments, without shell operators: ...` | A `EDITOR` tem um operador de shell, como `&&`, ou aspas que não fecham. Ponha o comando num script e use o caminho dele na `EDITOR` |
 | `the editor failed, so nothing was saved: exit status 127` | O programa da `EDITOR` não existe. Confira o nome |

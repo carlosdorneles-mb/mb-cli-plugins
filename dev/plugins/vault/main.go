@@ -18,6 +18,7 @@ import (
 	"vault/internal/mbkit"
 	"vault/internal/onepassword"
 	"vault/internal/project"
+	"vault/internal/seal"
 	"vault/internal/store"
 	"vault/internal/trust"
 )
@@ -26,17 +27,18 @@ type command func(ctx context.Context, e commands.Env, args []string) error
 
 // Each name has its script in run/; exec is the one of mb_run_command.
 var registry = map[string]command{
-	"new":    commands.New,
-	"list":   commands.List,
-	"show":   commands.Show,
-	"names":  commands.Names,
-	"set":    commands.Set,
-	"unset":  commands.Unset,
-	"edit":   commands.Edit,
-	"use":    commands.Use,
-	"trust":  commands.Trust,
-	"remove": commands.Remove,
-	"exec":   executor.Run,
+	"new":     commands.New,
+	"encrypt": commands.Encrypt,
+	"list":    commands.List,
+	"show":    commands.Show,
+	"names":   commands.Names,
+	"set":     commands.Set,
+	"unset":   commands.Unset,
+	"edit":    commands.Edit,
+	"use":     commands.Use,
+	"trust":   commands.Trust,
+	"remove":  commands.Remove,
+	"exec":    executor.Run,
 }
 
 // newEnv builds what the commands need from the environment mb gives the
@@ -60,7 +62,8 @@ func newEnv(ctx context.Context, getenv func(string) string, stdout, stderr io.W
 	errTerminal := ok && mbkit.IsTerminal(errFile)
 	return commands.Env{
 		Store: s, Trust: trust.New(s.ProjectDir()),
-		Out: stdout, Err: stderr, Getenv: getenv, Stdin: os.Stdin,
+		Keys: seal.Keys{Dir: data, Get: mbkit.StoreGet, Set: mbkit.StoreSet},
+		Out:  stdout, Err: stderr, Getenv: getenv, Stdin: os.Stdin,
 		Confirm: mbkit.Confirm, Select: mbkit.Select, Input: mbkit.Input, Password: mbkit.Password,
 		Interactive: mbkit.Interactive, ErrTerminal: errTerminal, HoldInterrupt: w.hold, StopSignals: w.stop, Log: mbkit.Log,
 	}, nil

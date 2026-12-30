@@ -62,6 +62,11 @@ case "$1" in
     case "$MB_QUIET$2" in 1info|1success) exit 0 ;; esac
     echo "$@" >&2 ;;
   ui) exit "$FAKE_ANSWER" ;;
+  store)
+    if [ -n "$FAKE_LOCKED" ]; then echo "the vault of the system is not available" >&2; exit 1; fi
+    if [ "$2" = set ]; then cat >"$MB_PLUGIN_DATA.keychain"; exit; fi
+    [ -f "$MB_PLUGIN_DATA.keychain" ] || exit 1
+    cat "$MB_PLUGIN_DATA.keychain" ;;
 esac
 `
 

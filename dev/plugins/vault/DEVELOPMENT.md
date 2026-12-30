@@ -24,8 +24,13 @@ Aponte `HOME` e as `XDG_*` para uma pasta temporária, copie o repositório para
 
 Os testes de terminal usam um pseudoterminal e só rodam no Linux (`internal/executor/terminal_linux_test.go`).
 
+## Antes de publicar
+
+O plugin usa `mbkit store --secret --no-expiry`. Publique antes a versão do `mb` que traz esse comando e troque, no manifest, `mbkit` por `mbkit>=<essa versão>`. Sem isso, um `mbkit` antigo faz o plugin dizer que o cofre do sistema não está disponível.
+
 ## O que nunca foi testado
 
+- Os segredos criptografados com o Keychain do macOS.
 - O plugin rodando no macOS. Para ele há só a compilação e o `go vet`. Falta conferir, em especial, a volta das configurações do terminal depois de um Ctrl+C no `op`, e o id do projeto num disco que não diferencia maiúsculas quando a pasta é digitada com outra caixa.
 - O `op` real, em qualquer sistema. Os testes usam o falso. Siga a conferência abaixo antes de publicar.
 
@@ -56,6 +61,8 @@ Na pasta de dados do plugin (`MB_PLUGIN_DATA`), com pastas `0700` e arquivos `06
 | `lock` | Trava dos vaults globais. Vazio |
 | `projects/<id>/lock` | Trava dos vaults pessoais e do time, e do vault padrão. Vazio |
 | `projects/<id>/trust.lock` | Trava do `trust.json`. Vazio |
+| `key-id` | Identificação da chave dos segredos, que não é segredo. A chave fica no cofre do sistema, em `vault/key` do `mbkit store --secret` |
+| `key.lock` | Trava da criação da chave. Vazio |
 | `.edit-*/<vault>.yaml`, ao lado do vault (no do time, em `.mb/vaults/`, com um `.gitignore`) | Cópia aberta no editor. Fica se o texto não foi gravado |
 
 O `<id>` é o nome da pasta do repositório mais um hash do caminho da pasta git comum. Por isso as worktrees têm o mesmo id, e mudar o repositório de lugar muda o id. Fora do git, o nome e o caminho são os da pasta do projeto. Por isso um `git init` também muda o id.
@@ -82,6 +89,18 @@ O `<id>` é o nome da pasta do repositório mais um hash do caminho da pasta git
 - O `edit` abre uma cópia numa pasta própria ao lado do vault, para que os backups do editor sumam junto. A pasta fica quando o texto mudou e não foi gravado, menos se a pessoa respondeu não. No time, ela tem um `.gitignore`.
 - O `edit` roda o editor por `exec env $EDITOR`, para o Ctrl+C chegar ao editor e não a um shell no meio. Um operador de shell na `EDITOR` abriria o editor sem o arquivo, ou mostraria o vault na tela, e por isso é recusado. O `$'...'` também: os shells não concordam sobre onde ele termina.
 - O `mb` exporta toda flag, vazia quando não veio. O plugin não distingue `--from-file ""` de nenhuma flag, e cria o vault vazio.
+
+### Segredos criptografados
+
+- O cofre do sistema guarda uma chave só, e o arquivo guarda os segredos criptografados. Com um item do cofre para cada segredo, o `mb plugins remove --purge`, que apaga a pasta sem chamar o plugin, deixaria todos órfãos lá, e o arquivo e o cofre poderiam discordar.
+- AES-256-GCM com nonce aleatório, da stdlib. O tipo do vault, o nome dele e o da variável são autenticados com o valor: copiado para outro lugar, ele não abre. O projeto fica fora, para a pasta poder mudar de lugar.
+- O valor leva a identificação da chave, para o erro separar uma chave trocada de um valor alterado.
+- O `mbkit store get` sai com `1` quando não há valor e quando falha, e só a falha tem mensagem. O plugin o chama sem `MB_VERBOSE`, que também escreveria em stderr. Na dúvida é falha: tomar um cofre bloqueado por vazio trocaria a chave.
+- O `key-id` diz que já houve uma chave. Se ela não está mais no cofre, criar outra pede um sim, porque os segredos antigos não abrem com a nova.
+- A chave é lida de novo depois de gravada, antes de criptografar qualquer coisa.
+- A `key.lock` é segurada enquanto o sistema pede para abrir o cofre: outro comando só abriria uma segunda janela. As travas dos vaults continuam livres.
+- O `mb run` abre os segredos depois de somar o `--env-file` e o `--env`: um valor substituído não precisa da chave.
+- Um vault do time com `enc:v1:` é recusado: ninguém mais o abriria.
 
 ### Aprovação
 

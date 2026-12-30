@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"vault/internal/mbkit"
 	"vault/internal/project"
+	"vault/internal/seal"
 	"vault/internal/store"
 	"vault/internal/trust"
 )
@@ -22,15 +24,39 @@ type fixture struct {
 	asked    []string // options of each question
 	logged   []string // level, message and attributes of each line
 	held     int
+	keychain fakeKeychain
+}
+
+// fakeKeychain stands for the vault of the system.
+type fakeKeychain struct {
+	mu    sync.Mutex
+	value string
+	err   error
+}
+
+func (k *fakeKeychain) get(context.Context) (string, bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.value, k.value != "" && k.err == nil, k.err
+}
+
+func (k *fakeKeychain) set(_ context.Context, value string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.err == nil {
+		k.value = value
+	}
+	return k.err
 }
 
 // Without a terminal, unless a test replaces Select.
 func setup(t *testing.T) *fixture {
 	t.Helper()
-	s := store.New(filepath.Join(t.TempDir(), "data"), project.Project{Root: t.TempDir(), ID: "app-1"})
+	data := filepath.Join(t.TempDir(), "data")
+	s := store.New(data, project.Project{Root: t.TempDir(), ID: "app-1"})
 	f := &fixture{out: &strings.Builder{}, err: &strings.Builder{}, vars: map[string]string{}}
 	f.env = Env{
-		Store: s, Trust: trust.New(s.ProjectDir()), Out: f.out, Err: f.err,
+		Store: s, Trust: trust.New(s.ProjectDir()), Keys: seal.Keys{Dir: data, Get: f.keychain.get, Set: f.keychain.set}, Out: f.out, Err: f.err,
 		Getenv: func(k string) string { return f.vars[k] },
 		Select: func(_ context.Context, _ string, options []string) (string, error) {
 			f.asked = options
